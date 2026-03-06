@@ -1,0 +1,5 @@
+pymysql
+pymilvus
+sentence-transformers
+numpy
+tqdm

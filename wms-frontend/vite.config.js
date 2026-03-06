@@ -10,12 +10,17 @@ export default defineConfig({
     }
   },
   server: {
-    port: 3000,
+    host: '0.0.0.0',
+    port: 8081,
     proxy: {
       '/api': {
-        target: 'http://localhost:8081',
+        target: 'http://localhost:9090',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, '')
+      },
+      '/file': {
+        target: 'http://localhost:9090',
+        changeOrigin: true
       },
       '/minio': {
         target: 'http://localhost:9000',

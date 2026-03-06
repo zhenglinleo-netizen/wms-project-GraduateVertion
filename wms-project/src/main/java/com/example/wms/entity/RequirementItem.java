@@ -11,7 +11,6 @@ public class RequirementItem {
     private String materialCode;
     private String specification;
     private Double price;
-    private Double negotiatedPrice;
     private Double quantity;
     private String unit;
     private String purpose;
