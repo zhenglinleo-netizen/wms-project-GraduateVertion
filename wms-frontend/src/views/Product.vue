@@ -5,11 +5,14 @@
         <div class="card-header">
           <span>辅料管理</span>
           <el-space size="medium">
-            <el-button v-if="userStore.user?.role === 'admin'" type="warning" :icon="Camera" @click="openAIRecognition" round>
+            <el-button v-if="userStore.user?.role === 'admin' || userStore.user?.role === 'salesman'" type="warning" :icon="Camera" @click="openAIRecognition" round>
               AI 智能识别
             </el-button>
-            <el-button v-if="userStore.user?.role === 'admin'" type="success" :icon="Clock" @click="openAIHistory" round>
+            <el-button v-if="userStore.user?.role === 'admin' || userStore.user?.role === 'salesman'" type="success" :icon="Clock" @click="openAIHistory" round>
               识别历史
+            </el-button>
+            <el-button v-if="selectedRows.length > 0" type="danger" :icon="Delete" @click="handleBatchDelete" round>
+              批量删除
             </el-button>
             <el-button type="primary" @click="handleAdd">新增辅料</el-button>
           </el-space>
@@ -17,13 +20,32 @@
       </template>
       
       <el-form :inline="true" :model="searchForm" class="search-form">
-        <el-form-item label="辅料编码">
+        <el-form-item label="搜索类型">
+          <el-select v-model="searchForm.searchType" placeholder="请选择搜索类型" clearable style="width: 150px;">
+            <el-option label="传统搜索" value="traditional" />
+            <el-option label="文本向量搜索" value="text" />
+            <el-option label="图片向量搜索" value="image" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="searchForm.searchType !== 'image'" label="搜索内容">
+          <el-input v-model="searchForm.searchText" placeholder="请输入搜索内容" clearable />
+        </el-form-item>
+        <el-form-item v-else label="上传图片">
+          <el-upload
+            class="upload-demo"
+            action="#"
+            :auto-upload="false"
+            :on-change="handleImageUpload"
+            :show-file-list="false"
+          >
+            <el-button type="primary">选择图片</el-button>
+          </el-upload>
+          <span v-if="searchForm.imageFile" class="ml-2 text-sm text-gray-500">{{ searchForm.imageFile.name }}</span>
+        </el-form-item>
+        <el-form-item v-if="searchForm.searchType === 'traditional'" label="辅料编码">
           <el-input v-model="searchForm.productCode" placeholder="请输入辅料编码" clearable />
         </el-form-item>
-        <el-form-item label="辅料名称">
-          <el-input v-model="searchForm.productName" placeholder="请输入辅料名称" clearable />
-        </el-form-item>
-        <el-form-item label="状态">
+        <el-form-item v-if="searchForm.searchType === 'traditional'" label="状态">
           <el-select v-model="searchForm.status" placeholder="全部" clearable style="width: 120px;">
             <el-option label="全部" value="" />
             <el-option label="上架" value="1" />
@@ -37,7 +59,9 @@
         </el-form-item>
       </el-form>
       
-      <el-table :data="tableData" border style="width: 100%">
+      <el-table :data="tableData" border style="width: 100%" @selection-change="handleSelectionChange">
+        <el-table-column type="selection" width="55" />
+
         <el-table-column prop="productCode" label="辅料编码" width="150" />
         <el-table-column prop="imageUrl" label="缩略图" width="120" align="center">
           <template #default="scope">
@@ -55,13 +79,13 @@
         <el-table-column prop="type" label="具体类型" width="120" />
         <el-table-column prop="style" label="风格" width="120" />
         <el-table-column prop="specification" label="规格" width="150" />
-        <el-table-column prop="stock" label="库存数量" width="120">
+        <el-table-column prop="stock" label="库存数量" width="150">
           <template #default="{ row }">
             <div>
-              <span :style="{ color: row.stock <= 0 ? 'red' : row.stock < 50 ? 'red' : row.stock < 100 ? 'orange' : '' }">
+              <span :style="{ color: getStockColor(row) }">
                 {{ row.stock || 0 }}
               </span>
-              <el-tooltip v-if="row.stock < 50" content="库存预警：库存低于阈值" placement="top">
+              <el-tooltip v-if="isStockAlert(row)" :content="getStockAlertContent(row)" placement="top">
                 <el-tag size="small" type="danger" style="margin-left: 5px;">预警</el-tag>
               </el-tooltip>
             </div>
@@ -74,6 +98,7 @@
                 v-model="scope.row.operationQuantity" 
                 :min="0" 
                 :precision="0" 
+                :step="50"
                 style="width: 120px; flex-shrink: 0;"
               />
               <el-button 
@@ -107,12 +132,12 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="300" fixed="right">
-          <template #default="{ row }">
-            <el-button type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button type="success" size="small" @click="handleStatusChange(row, 1)" :disabled="row.status === 1">上架</el-button>
-            <el-button type="warning" size="small" @click="handleStatusChange(row, 0)" :disabled="row.status === 0">下架</el-button>
-            <el-button type="danger" size="small" @click="handleDelete(row)" :disabled="row.status !== 0">删除</el-button>
+        <el-table-column label="操作" width="350" fixed="right">
+          <template #default="scope">
+            <el-button type="primary" size="small" @click="handleEdit(scope.row)">编辑</el-button>
+            <el-button type="success" size="small" @click="handleStatusChange(scope.row, 1)" :disabled="scope.row.status === 1">上架</el-button>
+            <el-button type="warning" size="small" @click="handleStatusChange(scope.row, 0)" :disabled="scope.row.status === 0">下架</el-button>
+            <el-button type="danger" size="small" @click="handleDelete(scope.row)" :disabled="scope.row.status !== 0">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -122,7 +147,7 @@
         <el-pagination
           v-model:current-page="currentPage"
           v-model:page-size="pageSize"
-          :page-sizes="[8]"
+          :page-sizes="[8, 16, 24, 32]"
           layout="total, sizes, prev, pager, next, jumper"
           :total="total"
           @size-change="handleSizeChange"
@@ -182,6 +207,28 @@
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="form.description" type="textarea" :rows="3" />
+        </el-form-item>
+        <el-form-item label="库存数量">
+          <el-input-number v-model="form.stock" :precision="0" :min="0" :step="50" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="辅料库存阈值">
+          <el-input-number v-model="form.stockThreshold" :precision="0" :min="0" :step="50" style="width: 100%" />
+        </el-form-item>
+        <el-form-item>
+          <template #label>
+            <div style="text-align: center; line-height: 1.2;">库存预警<br>阈值范围</div>
+          </template>
+          <el-input-number v-model="form.alertRange" :precision="0" :min="1" :step="10" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="供应商">
+          <el-select v-model="form.supplierId" placeholder="请选择供应商" style="width: 100%">
+            <el-option
+              v-for="supplier in supplierList"
+              :key="supplier.id"
+              :label="supplier.supplierName"
+              :value="supplier.id"
+            />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -554,19 +601,53 @@
       
       <el-empty v-if="recognitionHistory.length === 0" description="暂无识别历史数据" :image-size="80" />
     </el-dialog>
+    
+    <!-- 上架确认对话框 -->
+    <el-dialog v-model="approvalDialogVisible" title="辅料上架确认" width="500px" append-to-body>
+      <el-form :model="approvalForm" :rules="approvalRules" ref="approvalFormRef" label-width="120px">
+        <el-form-item label="单价" prop="price">
+          <el-input-number v-model="approvalForm.price" :precision="2" :min="0.01" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="预计货期" prop="expectedDeliveryDays">
+          <el-input-number v-model="approvalForm.expectedDeliveryDays" :precision="0" :min="1" style="width: 100%" placeholder="请输入预计货期（天）" />
+        </el-form-item>
+        <el-form-item label="库存数量" prop="stock">
+          <el-input-number v-model="approvalForm.stock" :precision="0" :min="0" :step="50" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="关联供应商" prop="supplierId">
+          <el-select v-model="approvalForm.supplierId" placeholder="请选择供应商" style="width: 100%">
+            <el-option
+              v-for="supplier in supplierList"
+              :key="supplier.id"
+              :label="supplier.supplierName"
+              :value="supplier.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="库存预警阈值" prop="stockThreshold">
+          <el-input-number v-model="approvalForm.stockThreshold" :precision="0" :min="0" :step="50" style="width: 100%" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="approvalDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleApprovalSubmit">确认上架</el-button>
+      </template>
+    </el-dialog>
+    
+
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
-import { Camera, Clock, UploadFilled, Loading as LoadingIcon, Refresh, DataAnalysis, Close, Check, Edit } from '@element-plus/icons-vue'
-import { getProductList, searchProducts, saveProduct, updateProduct, deleteProduct } from '@/api/product'
+import { Camera, Clock, UploadFilled, Loading as LoadingIcon, Refresh, DataAnalysis, Close, Check, Edit, Delete } from '@element-plus/icons-vue'
+import { getProductList, searchProducts, saveProduct, updateProduct, deleteProduct, searchByText, searchByImage, batchDeleteProducts } from '@/api/product'
 import { getCategoryList } from '@/api/category'
 import { recognizeMaterial } from '@/api/material'
 import { uploadFile, deleteFile, checkFileExists, uploadMultipleFiles } from '@/api/file'
 import { aiRequest } from '@/api/material'
-import { updateInventory } from '@/api/inventory'
+
 import { processImageUrl } from '@/utils/imageProcessor'
 import { useUserStore } from '@/stores/user'
 
@@ -577,6 +658,9 @@ const dialogVisible = ref(false)
 const dialogTitle = ref('新增辅料')
 const isEdit = ref(false)
 const formRef = ref()
+const selectedRows = ref([])
+
+
 
 // AI Recognition
 const aiDialogVisible = ref(false)
@@ -618,7 +702,10 @@ const allData = ref([])
 const searchForm = reactive({
   productCode: '',
   productName: '',
-  status: ''
+  status: '',
+  searchType: 'traditional',
+  searchText: '',
+  imageFile: null
 })
 
 const form = reactive({
@@ -634,7 +721,11 @@ const form = reactive({
   price: 0,
   expectedDeliveryDays: null,
   description: '',
-  status: 1
+  status: 1,
+  stock: 0,
+  stockThreshold: null,
+  alertRange: 50,
+  supplierId: null
 })
 
 const rules = {
@@ -669,6 +760,29 @@ const rules = {
   expectedDeliveryDays: [{ required: true, message: '请输入预期货期', trigger: 'blur' }, { type: 'number', min: 0, message: '预期货期必须大于等于0', trigger: 'blur' }]
 }
 
+// 上架确认表单规则
+const approvalRules = {
+  price: [
+    { required: true, message: '请输入单价', trigger: 'blur' },
+    { type: 'number', min: 0.01, message: '单价必须大于0', trigger: 'blur' }
+  ],
+  expectedDeliveryDays: [
+    { required: true, message: '请输入预计货期', trigger: 'blur' },
+    { type: 'number', min: 1, message: '预计货期必须大于0', trigger: 'blur' }
+  ],
+  stock: [
+    { required: true, message: '请输入库存数量', trigger: 'blur' },
+    { type: 'number', min: 0, message: '库存数量必须大于等于0', trigger: 'blur' }
+  ],
+  supplierId: [
+    { required: true, message: '请选择关联供应商', trigger: 'change' }
+  ],
+  stockThreshold: [
+    { required: true, message: '请输入库存预警阈值', trigger: 'blur' },
+    { type: 'number', min: 0, message: '库存预警阈值必须大于等于0', trigger: 'blur' }
+  ]
+}
+
 const categoryList = ref([])
 const loadCategories = async () => {
   try {
@@ -683,21 +797,29 @@ const loadData = async () => {
   try {
     let res
     
-    // 构建搜索参数，包括状态
-    const searchParams = {
-      productCode: searchForm.productCode,
-      productName: searchForm.productName
-    }
-    
-    // 只有当status有值时才添加到搜索参数中
-    if (searchForm.status !== '') {
-      searchParams.status = searchForm.status
-    }
-    
-    if (searchForm.productCode || searchForm.productName || searchForm.status !== '') {
-      res = await searchProducts(searchParams)
+    if (searchForm.searchType === 'text' && searchForm.searchText) {
+      // 文本向量搜索
+      res = await searchByText(searchForm.searchText)
+    } else if (searchForm.searchType === 'image' && searchForm.imageFile) {
+      // 图片向量搜索
+      res = await searchByImage(searchForm.imageFile)
     } else {
-      res = await getProductList()
+      // 传统搜索
+      const searchParams = {
+        productCode: searchForm.productCode,
+        productName: searchForm.productName
+      }
+      
+      // 只有当status有值时才添加到搜索参数中
+      if (searchForm.status !== '') {
+        searchParams.status = searchForm.status
+      }
+      
+      if (searchForm.productCode || searchForm.productName || searchForm.status !== '') {
+        res = await searchProducts(searchParams)
+      } else {
+        res = await getProductList()
+      }
     }
     
     let data = res.data || []
@@ -734,6 +856,10 @@ const loadData = async () => {
         style: item.style || '',
         // 确保库存数量字段存在，处理不同可能的字段名
         stock: item.stock || item.quantity || 0,
+        // 确保库存阈值字段存在，处理不同可能的字段名
+        stockThreshold: item.stockThreshold ?? item.stock_threshold ?? item.alertThreshold ?? item.alert_threshold,
+        // 确保库存预警阈值范围字段存在，处理不同可能的字段名
+        alertRange: item.alertRange || item.alert_range || 50,
         // 操作数量，用于存储要增减的库存数量，初始化为0
         operationQuantity: 0,
         // 添加处理后的图片URL
@@ -762,7 +888,13 @@ const handleReset = () => {
   searchForm.productCode = ''
   searchForm.productName = ''
   searchForm.status = ''
-  loadData()
+  searchForm.searchType = 'traditional'
+  searchForm.searchText = ''
+  searchForm.imageFile = null
+}
+
+const handleImageUpload = (file) => {
+  searchForm.imageFile = file.raw
 }
 
 const handleAdd = () => {
@@ -776,6 +908,11 @@ const handleAdd = () => {
     isEdit.value = true
     dialogTitle.value = '编辑辅料'
     Object.assign(form, row)
+    // 确保stock字段存在
+    form.stock = row.stock || 0
+    // 确保stockThreshold和alertRange字段存在，处理不同可能的字段名
+    form.stockThreshold = row.stockThreshold ?? row.stock_threshold ?? row.alertThreshold ?? row.alert_threshold
+    form.alertRange = row.alertRange ?? row.alert_range ?? 50
     if (row.category && categoryList.value.length) {
       const cat = categoryList.value.find(c => c.categoryName === row.category)
       form.categoryId = cat ? cat.id : null
@@ -804,6 +941,43 @@ const handleDelete = async (row) => {
   }
 }
 
+const handleSelectionChange = (val) => {
+  selectedRows.value = val
+}
+
+const handleBatchDelete = async () => {
+  try {
+    // 检查是否有选择的辅料
+    if (selectedRows.value.length === 0) {
+      ElMessage.warning('请选择要删除的辅料')
+      return
+    }
+    
+    // 检查是否所有选择的辅料都是下架状态
+    const nonOfflineRows = selectedRows.value.filter(row => row.status !== 0)
+    if (nonOfflineRows.length > 0) {
+      ElMessage.warning('只有下架状态的辅料才能删除')
+      return
+    }
+    
+    await ElMessageBox.confirm(`确定要删除选中的 ${selectedRows.value.length} 个辅料吗？`, '提示', {
+      type: 'warning'
+    })
+    
+    const ids = selectedRows.value.map(row => row.id)
+    await batchDeleteProducts(ids)
+    ElMessage.success('批量删除成功')
+    selectedRows.value = []
+    loadData()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('批量删除失败')
+    }
+  }
+}
+
+
+
 // 获取状态文本
 const getStatusText = (status) => {
   switch (status) {
@@ -830,15 +1004,103 @@ const getStatusType = (status) => {
   }
 }
 
+// 获取库存颜色
+const getStockColor = (row) => {
+  const stock = row.stock || 0
+  const stockThreshold = row.stockThreshold || row.stock_threshold || row.alertThreshold || row.alert_threshold
+  
+  // 如果没有设置库存阈值，不进行颜色判断
+  if (!stockThreshold) {
+    return ''
+  }
+  
+  // 计算库存数量与预警阈值的差值
+  const difference = stock - stockThreshold
+  
+  if (stock <= 0) {
+    return 'red'
+  } else if (difference < 0) {
+    return 'red'
+  } else if (difference >= 0 && difference < 50) {
+    return 'orange'
+  } else {
+    return ''
+  }
+}
+
+// 判断是否需要库存预警
+const isStockAlert = (row) => {
+  const stock = row.stock || 0
+  const stockThreshold = row.stockThreshold || row.stock_threshold || row.alertThreshold || row.alert_threshold
+  
+  // 如果没有设置库存阈值，不进行预警
+  if (!stockThreshold) {
+    return false
+  }
+  
+  // 计算库存数量与预警阈值的差值
+  const difference = stock - stockThreshold
+  
+  return difference < 0
+}
+
+// 获取库存预警提示内容
+const getStockAlertContent = (row) => {
+  const stock = row.stock || 0
+  const stockThreshold = row.stockThreshold || row.stock_threshold || row.alertThreshold || row.alert_threshold
+  
+  // 如果没有设置库存阈值，返回默认提示
+  if (!stockThreshold) {
+    return `库存预警：当前库存 ${stock}，未设置预警阈值`
+  }
+  
+  // 计算库存数量与预警阈值的差值
+  const difference = stock - stockThreshold
+  
+  return `库存预警：当前库存 ${stock}，低于预警阈值 ${stockThreshold}`
+}
+
+// 上架确认对话框相关状态
+const approvalDialogVisible = ref(false)
+const approvalForm = reactive({
+  price: 0,
+  expectedDeliveryDays: null,
+  stock: 0,
+  supplierId: null,
+  stockThreshold: null
+})
+const approvalFormRef = ref()
+const currentProduct = ref(null)
+
+// 供应商列表
+const supplierList = ref([])
+const loadSuppliers = async () => {
+  try {
+    // 这里需要调用供应商API获取供应商列表
+    // 假设已经有getSupplierList API
+    const { getSupplierList } = await import('@/api/supplier')
+    const res = await getSupplierList()
+    supplierList.value = res.data || []
+  } catch (error) {
+    console.error('加载供应商列表失败:', error)
+  }
+}
+
 // 处理状态变更
 const handleStatusChange = async (row, newStatus) => {
   try {
-    // 当状态为待审核且用户点击上架操作时，检查单价是否大于0
-    if (row.status === 2 && newStatus === 1) {
-      if (!row.price || row.price <= 0) {
-        ElMessage.error('待审核的辅料上架前必须设置非零单价')
-        return
-      }
+    // 当状态为待审核或下架且用户点击上架操作时，检查单价是否大于0
+    if (newStatus === 1 && (!row.price || row.price <= 0)) {
+      // 弹出必填项对话框
+      currentProduct.value = row
+      approvalForm.price = row.price || 0
+      approvalForm.expectedDeliveryDays = row.expectedDeliveryDays || null
+      approvalForm.stock = row.stock || 0
+      approvalForm.supplierId = row.supplierId || null
+      approvalForm.stockThreshold = row.stockThreshold ?? row.stock_threshold ?? row.alertThreshold ?? row.alert_threshold
+      await loadSuppliers()
+      approvalDialogVisible.value = true
+      return
     }
     
     const updatedProduct = {
@@ -852,6 +1114,44 @@ const handleStatusChange = async (row, newStatus) => {
     console.error('状态变更失败:', error)
     ElMessage.error('状态变更失败')
   }
+}
+
+// 处理上架确认
+const handleApprovalSubmit = async () => {
+  if (!approvalFormRef.value) return
+  await approvalFormRef.value.validate(async (valid) => {
+    if (valid) {
+      try {
+        const updatedProduct = {
+          ...currentProduct.value,
+          status: 1, // 上架状态
+          price: approvalForm.price,
+          expectedDeliveryDays: approvalForm.expectedDeliveryDays,
+          stock: approvalForm.stock,
+          supplierId: approvalForm.supplierId,
+          stockThreshold: approvalForm.stockThreshold
+        }
+        await updateProduct(updatedProduct)
+        
+        // 创建供应商-辅料关联
+        const { createSupplierProduct } = await import('@/api/supplier')
+        const relationshipData = {
+          supplierId: approvalForm.supplierId,
+          productId: currentProduct.value.id,
+          price: approvalForm.price,
+          status: 1 // 设置默认状态为激活
+        }
+        await createSupplierProduct(relationshipData)
+        
+        ElMessage.success('上架成功')
+        approvalDialogVisible.value = false
+        loadData()
+      } catch (error) {
+        console.error('上架失败:', error)
+        ElMessage.error('上架失败')
+      }
+    }
+  })
 }
 
 const handleSubmit = async () => {
@@ -892,6 +1192,10 @@ const resetForm = () => {
   form.unit = '件'
   form.price = 0
   form.description = ''
+  form.stock = 0
+  form.stockThreshold = null
+  form.alertRange = 50
+  form.supplierId = null
   // 不再设置status字段，状态通过操作按钮控制
 }
 
@@ -951,6 +1255,19 @@ const handleFileChange = (file) => {
 // 处理文件移除
 const handleFileRemove = async () => {
   try {
+    // 释放临时URL
+    if (uploadedFiles.value.length > 0) {
+      uploadedFiles.value.forEach(file => {
+        if (file.url && file.url.startsWith('blob:')) {
+          URL.revokeObjectURL(file.url);
+        }
+      });
+      additionalFiles.value.forEach(file => {
+        if (file.url && file.url.startsWith('blob:')) {
+          URL.revokeObjectURL(file.url);
+        }
+      });
+    }
     // 如果有文件，从MinIO中删除
     if (uploadedFiles.value.length > 0) {
       const fileUrl = uploadedFiles.value[0].url
@@ -1003,6 +1320,52 @@ const handleAdditionalFileRemove = (file, fileList) => {
   }))
   
   additionalFiles.value = remainingFiles
+}
+
+// 库存操作方法
+const addInventory = async (row) => {
+  if (row.operationQuantity <= 0) {
+    ElMessage.warning('请输入有效的增加数量')
+    return
+  }
+  
+  try {
+    const updatedProduct = {
+      ...row,
+      stock: (row.stock || 0) + row.operationQuantity
+    }
+    await updateProduct(updatedProduct)
+    ElMessage.success('库存增加成功')
+    loadData()
+  } catch (error) {
+    console.error('库存增加失败:', error)
+    ElMessage.error('库存增加失败')
+  }
+}
+
+const reduceInventory = async (row) => {
+  if (row.operationQuantity <= 0) {
+    ElMessage.warning('请输入有效的减少数量')
+    return
+  }
+  
+  if (row.operationQuantity > (row.stock || 0)) {
+    ElMessage.warning('减少数量不能大于当前库存')
+    return
+  }
+  
+  try {
+    const updatedProduct = {
+      ...row,
+      stock: (row.stock || 0) - row.operationQuantity
+    }
+    await updateProduct(updatedProduct)
+    ElMessage.success('库存减少成功')
+    loadData()
+  } catch (error) {
+    console.error('库存减少失败:', error)
+    ElMessage.error('库存减少失败')
+  }
 }
 
 // Get confidence level tag type
@@ -1287,7 +1650,7 @@ const confirmAddMaterial = async () => {
               fileExists: !!vectorizeFormData.get('file')
             });
             const vectorizeData = await aiRequest({
-              url: '/ai/vectorize',
+              url: '/ai/vectorize-text-image',
               method: 'post',
               data: vectorizeFormData
             });
@@ -1334,6 +1697,8 @@ const confirmAddMaterial = async () => {
                 errorMessage = '服务不可用，请稍后重试';
               } else if (vectorizeError.message.includes('504')) {
                 errorMessage = '网关超时，请稍后重试';
+              } else if (vectorizeError.message.includes('向量数据不存在')) {
+                errorMessage = '向量数据不存在，无法完成向量化';
               } else {
                 errorMessage = '向量化失败: ' + vectorizeError.message;
               }
@@ -1363,6 +1728,16 @@ const confirmAddMaterial = async () => {
           try {
             await deleteProduct(productId);
             console.log('已删除保存的辅料:', productId);
+            // 同时删除已上传的文件
+            console.log('删除已上传的文件');
+            for (const url of fileUrls) {
+              try {
+                await deleteFile(url);
+                console.log('已删除MinIO文件:', url);
+              } catch (fileDeleteError) {
+                console.error('删除文件失败:', fileDeleteError);
+              }
+            }
           } catch (deleteError) {
             console.error('删除辅料失败:', deleteError);
           }
@@ -1601,8 +1976,27 @@ const saveToHistory = (result) => {
   
   recognitionHistory.value.unshift(historyItem)
   
+  // 限制历史记录数量，最多保存8条
+  if (recognitionHistory.value.length > 8) {
+    recognitionHistory.value = recognitionHistory.value.slice(0, 8)
+  }
+  
   // Save to localStorage (mock persistence)
-  localStorage.setItem('aiRecognitionHistory', JSON.stringify(recognitionHistory.value))
+  try {
+    localStorage.setItem('aiRecognitionHistory', JSON.stringify(recognitionHistory.value))
+  } catch (error) {
+    console.error('保存识别历史失败:', error)
+    // 处理localStorage容量不足的情况
+    if (error instanceof DOMException && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')) {
+      // 尝试减少历史记录数量
+      recognitionHistory.value = recognitionHistory.value.slice(0, 4)
+      try {
+        localStorage.setItem('aiRecognitionHistory', JSON.stringify(recognitionHistory.value))
+      } catch (e) {
+        console.error('减少历史记录数量后仍然保存失败:', e)
+      }
+    }
+  }
 }
 
 // 删除识别历史
@@ -1614,70 +2008,13 @@ const deleteRecognitionHistory = (id) => {
   ElMessage.success('识别历史已删除')
 }
 
-// 增加库存数量
-const addInventory = async (row) => {
-  try {
-    if (row.operationQuantity <= 0) {
-      ElMessage.warning('请输入有效的增加数量')
-      return
-    }
-    
-    // 计算新的库存数量
-    const newQuantity = row.stock + Number(row.operationQuantity)
-    
-    // 调用API更新库存，确保传递正确的参数格式
-    await updateInventory({
-      productCode: row.productCode,
-      materialCode: row.productCode, // 兼容物料编码
-      quantity: newQuantity, // 确保是数字类型
-      price: row.price // 传递单价
-    })
-    
-    ElMessage.success('库存增加成功')
-    // 刷新数据以确保一致性
-    loadData()
-  } catch (error) {
-    console.error('增加库存失败:', error)
-    ElMessage.error('库存增加失败')
-  }
-}
 
-// 减少库存数量
-const reduceInventory = async (row) => {
-  try {
-    if (row.operationQuantity <= 0) {
-      ElMessage.warning('请输入有效的减少数量')
-      return
-    }
-    
-    if (row.operationQuantity > row.stock) {
-      ElMessage.warning('减少数量不能大于当前库存数量')
-      return
-    }
-    
-    // 计算新的库存数量
-    const newQuantity = row.stock - Number(row.operationQuantity)
-    
-    // 调用API更新库存，确保传递正确的参数格式
-    await updateInventory({
-      productCode: row.productCode,
-      materialCode: row.productCode, // 兼容物料编码
-      quantity: newQuantity, // 确保是数字类型
-      price: row.price // 传递单价
-    })
-    
-    ElMessage.success('库存减少成功')
-    // 刷新数据以确保一致性
-    loadData()
-  } catch (error) {
-    console.error('减少库存失败:', error)
-    ElMessage.error('库存减少失败')
-  }
-}
+
 
 onMounted(() => {
   loadData()
   loadCategories()
+  loadSuppliers()
 })
 </script>
 

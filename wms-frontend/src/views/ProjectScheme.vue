@@ -194,7 +194,7 @@
                         <el-input-number 
                           v-model="material.quantity" 
                           :min="1" 
-                          :step="1" 
+                          :step="50" 
                           :integer="true"
                           @change="handleUpdateQuantity(material)"
                           :disabled="currentScheme.status === '已提交'"
@@ -224,7 +224,7 @@ import { ref, reactive, onMounted, computed } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 import { getProjectList, createProject, updateProject, deleteProject, addScheme, updateScheme, getSchemeListByProjectId, deleteScheme, getSchemeItemListBySchemeId, updateSchemeItem, deleteSchemeItem } from '@/api/project'
 import { getCategoryList } from '@/api/category'
-import { createRequirementFromScheme, submitRequirementForAudit } from '@/api/requirement'
+import { createRequirementFromScheme } from '@/api/requirement'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 
@@ -424,6 +424,12 @@ const handleSubmit = async () => {
 
 // Scheme Logic
 const handleAddScheme = (project) => {
+  // 检查项目是否已有提交的方案
+  const hasSubmittedScheme = project.schemes && project.schemes.some(scheme => scheme.status === '已提交')
+  if (hasSubmittedScheme) {
+    ElMessage.warning('该项目已有提交的设计方案，无法添加新方案')
+    return
+  }
   currentProject.value = project
   schemeForm.schemeName = ''
   schemeForm.description = ''

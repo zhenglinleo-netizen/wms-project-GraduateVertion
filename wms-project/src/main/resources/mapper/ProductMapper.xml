@@ -22,6 +22,10 @@
         <result column="images" property="images"/>
         <result column="create_time" property="createTime"/>
         <result column="update_time" property="updateTime"/>
+        <result column="stock" property="stock"/>
+        <result column="alert_threshold" property="alertThreshold"/>
+        <result column="alert_threshold" property="stockThreshold"/>
+        <result column="supplier_id" property="supplierId"/>
     </resultMap>
 
     <select id="selectById" resultMap="BaseResultMap">
@@ -44,10 +48,14 @@
           m.image_url,
           m.images,
           m.create_time,
-          m.update_time
+          m.update_time,
+          m.supplier_id,
+          COALESCE(i.quantity, 0) AS stock,
+          COALESCE(i.alert_threshold, 500) AS alert_threshold
         FROM material m
         LEFT JOIN material_category mc ON m.category_id = mc.id
         LEFT JOIN material_type mt ON m.type_id = mt.id
+        LEFT JOIN inventory i ON m.id = i.material_id
         WHERE m.id = #{id}
     </select>
 
@@ -71,10 +79,14 @@
           m.image_url,
           m.images,
           m.create_time,
-          m.update_time
+          m.update_time,
+          m.supplier_id,
+          COALESCE(i.quantity, 0) AS stock,
+          COALESCE(i.alert_threshold, 500) AS alert_threshold
         FROM material m
         LEFT JOIN material_category mc ON m.category_id = mc.id
         LEFT JOIN material_type mt ON m.type_id = mt.id
+        LEFT JOIN inventory i ON m.id = i.material_id
         WHERE m.material_code = #{productCode}
     </select>
 
@@ -98,10 +110,14 @@
           m.image_url,
           m.images,
           m.create_time,
-          m.update_time
+          m.update_time,
+          m.supplier_id,
+          COALESCE(i.quantity, 0) AS stock,
+          COALESCE(i.alert_threshold, 500) AS alert_threshold
         FROM material m
         LEFT JOIN material_category mc ON m.category_id = mc.id
         LEFT JOIN material_type mt ON m.type_id = mt.id
+        LEFT JOIN inventory i ON m.id = i.material_id
         WHERE m.status != -1
         ORDER BY m.create_time DESC
     </select>
@@ -126,10 +142,14 @@
           m.image_url,
           m.images,
           m.create_time,
-          m.update_time
+          m.update_time,
+          m.supplier_id,
+          COALESCE(i.quantity, 0) AS stock,
+          COALESCE(i.alert_threshold, 500) AS alert_threshold
         FROM material m
         LEFT JOIN material_category mc ON m.category_id = mc.id
         LEFT JOIN material_type mt ON m.type_id = mt.id
+        LEFT JOIN inventory i ON m.id = i.material_id
         <where>
             m.status != -1
             <if test="productCode != null and productCode != ''">
@@ -149,11 +169,12 @@
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO material (material_code, material_name, category_id, type_id, type, color, style, specification, unit, price, description, status, file_hash, image_url, images)
+        INSERT INTO material (material_code, material_name, category_id, supplier_id, type_id, type, color, style, specification, unit, price, description, status, file_hash, image_url, images)
         VALUES (
           #{productCode},
           #{productName},
           COALESCE(#{categoryId}, (SELECT id FROM material_category WHERE category_name = #{category} LIMIT 1)),
+          #{supplierId},
           COALESCE((SELECT id FROM material_type WHERE type_name = #{material} LIMIT 1), NULL),
           #{type},
           #{color},
@@ -174,6 +195,7 @@
         <set>
             <if test="productName != null">material_name = #{productName},</if>
             <if test="categoryId != null">category_id = #{categoryId},</if>
+            <if test="supplierId != null">supplier_id = #{supplierId},</if>
             <if test="category != null and (categoryId == null)">
               category_id = (SELECT id FROM material_category WHERE category_name = #{category} LIMIT 1),
             </if>
@@ -192,6 +214,16 @@
             <if test="images != null">images = #{images},</if>
         </set>
         WHERE id = #{id}
+    </update>
+    
+    <update id="updateInventory">
+        <!-- 更新或插入库存记录 -->
+        INSERT INTO inventory (material_id, quantity, alert_threshold, update_time)
+        VALUES (#{id}, #{stock}, COALESCE(#{stockThreshold}, #{alertThreshold}, 500), NOW())
+        ON DUPLICATE KEY UPDATE
+        quantity = #{stock},
+        alert_threshold = COALESCE(#{stockThreshold}, #{alertThreshold}, 500),
+        update_time = NOW()
     </update>
 
     <delete id="deleteById">
@@ -218,10 +250,14 @@
           m.image_url,
           m.images,
           m.create_time,
-          m.update_time
+          m.update_time,
+          m.supplier_id,
+          COALESCE(i.quantity, 0) AS stock,
+          COALESCE(i.alert_threshold, 500) AS alert_threshold
         FROM material m
         LEFT JOIN material_category mc ON m.category_id = mc.id
         LEFT JOIN material_type mt ON m.type_id = mt.id
+        LEFT JOIN inventory i ON m.id = i.material_id
         WHERE m.file_hash = #{fileHash}
     </select>
 
@@ -245,12 +281,177 @@
           m.image_url,
           m.images,
           m.create_time,
-          m.update_time
+          m.update_time,
+          m.supplier_id,
+          COALESCE(i.quantity, 0) AS stock,
+          COALESCE(i.alert_threshold, 500) AS alert_threshold
         FROM material m
         LEFT JOIN material_category mc ON m.category_id = mc.id
         LEFT JOIN material_type mt ON m.type_id = mt.id
+        LEFT JOIN inventory i ON m.id = i.material_id
         WHERE m.status = -1
         ORDER BY m.update_time DESC
+    </select>
+
+    <select id="countProducts" resultType="int">
+        SELECT COUNT(*) FROM material
+    </select>
+    
+    <!-- 统计方法 -->
+    <select id="getPurchaseTrendData" resultType="java.util.Map">
+        SELECT 
+            CONCAT(YEAR(po.order_date), '-W', WEEK(po.order_date)) AS week,
+            SUM(oi.total_price) AS totalAmount
+        FROM 
+            purchase_order po
+        JOIN 
+            order_item oi ON po.id = oi.order_id
+        WHERE 
+            po.order_date IS NOT NULL
+            AND po.is_deleted = 0
+            <!-- 采购员只能看到自己的已完成订单 -->
+            <if test="(role == 'purchaser' or role == 'buyer') and userId != null">
+                AND po.creator_id = #{userId}
+                AND po.status = 'completed'
+            </if>
+            <!-- 业务员可以看到所有订单（共享数据） -->
+            <if test="role == 'salesman'">
+                <!-- 不限制状态 -->
+            </if>
+            <!-- 管理员可以看到所有订单 -->
+            <if test="role == 'admin'">
+                <!-- 不限制状态 -->
+            </if>
+        GROUP BY 
+            CONCAT(YEAR(po.order_date), '-W', WEEK(po.order_date))
+        ORDER BY 
+            MIN(po.order_date)
+    </select>
+    
+    <select id="getPurchaseCategoryData" resultType="java.util.Map">
+        SELECT 
+            mc.category_name AS category,
+            SUM(oi.total_price) AS totalAmount
+        FROM 
+            purchase_order po
+        JOIN 
+            order_item oi ON po.id = oi.order_id
+        JOIN 
+            material m ON oi.material_id = m.id
+        JOIN 
+            material_category mc ON m.category_id = mc.id
+        WHERE 
+            1=1
+            AND po.is_deleted = 0
+            <!-- 采购员只能看到自己的已完成订单 -->
+            <if test="(role == 'purchaser' or role == 'buyer') and userId != null">
+                AND po.creator_id = #{userId}
+                AND po.status = 'completed'
+            </if>
+            <!-- 业务员可以看到所有订单（共享数据） -->
+            <if test="role == 'salesman'">
+                <!-- 不限制状态 -->
+            </if>
+            <!-- 管理员可以看到所有订单 -->
+            <if test="role == 'admin'">
+                <!-- 不限制状态 -->
+            </if>
+        GROUP BY 
+            mc.category_name
+        ORDER BY 
+            totalAmount DESC
+    </select>
+    
+    <select id="getPurchaseQuantityData" resultType="java.util.Map">
+        SELECT 
+            CASE 
+                WHEN oi.quantity &lt; 100 THEN '0-100'
+                WHEN oi.quantity &lt; 500 THEN '100-500'
+                WHEN oi.quantity &lt; 1000 THEN '500-1000'
+                ELSE '1000+'
+            END AS `range`,
+            COUNT(*) AS count
+        FROM 
+            order_item oi
+        JOIN
+            purchase_order po ON oi.order_id = po.id
+        WHERE 
+            1=1
+            AND po.is_deleted = 0
+            <!-- 采购员只能看到自己的已完成订单 -->
+            <if test="(role == 'purchaser' or role == 'buyer') and userId != null">
+                AND po.creator_id = #{userId}
+                AND po.status = 'completed'
+            </if>
+            <!-- 业务员可以看到所有订单（共享数据） -->
+            <if test="role == 'salesman'">
+                <!-- 不限制状态 -->
+            </if>
+            <!-- 管理员可以看到所有订单 -->
+            <if test="role == 'admin'">
+                <!-- 不限制状态 -->
+            </if>
+        GROUP BY 
+            `range`
+        ORDER BY 
+            `range`
+    </select>
+    
+    <select id="getInventoryLevelData" resultType="java.util.Map">
+        SELECT 
+            DATE_FORMAT(il.operation_time, '%Y-%m-%d') AS date,
+            il.after_stock AS level
+        FROM 
+            inventory_log il
+        WHERE 
+            1=1
+            <if test="productId != null">
+                AND il.product_id = #{productId}
+            </if>
+        ORDER BY 
+            il.operation_time
+    </select>
+    
+    <select id="getMonthlyPurchaseAmount" resultType="java.lang.Double">
+        SELECT 
+            COALESCE(SUM(oi.total_price), 0) AS totalAmount
+        FROM 
+            purchase_order po
+        JOIN 
+            order_item oi ON po.id = oi.order_id
+        WHERE 
+            po.order_date IS NOT NULL
+            AND po.is_deleted = 0
+            AND DATE_FORMAT(po.order_date, '%Y-%m') = DATE_FORMAT(NOW(), '%Y-%m')
+            <!-- 采购员只能看到自己的已完成订单 -->
+            <if test="(role == 'purchaser' or role == 'buyer') and userId != null">
+                AND po.creator_id = #{userId}
+                AND po.status = 'completed'
+            </if>
+            <!-- 业务员可以看到所有订单（共享数据） -->
+            <if test="role == 'salesman'">
+                <!-- 不限制状态 -->
+            </if>
+            <!-- 管理员可以看到所有订单 -->
+            <if test="role == 'admin'">
+                <!-- 不限制状态 -->
+            </if>
+    </select>
+    
+    <select id="getSalesPerformance" resultType="java.util.Map">
+        SELECT 
+            COALESCE(SUM(po.total_amount), 0) AS monthlySales,
+            COUNT(DISTINCT po.id) AS orderCount,
+            COUNT(DISTINCT po.supplier_id) AS customerCount
+        FROM 
+            purchase_order po
+        WHERE 
+            po.order_date IS NOT NULL
+            AND DATE_FORMAT(po.order_date, '%Y-%m') = DATE_FORMAT(NOW(), '%Y-%m')
+            AND po.status = 'completed'
+            <if test="salesmanId != null">
+                AND po.salesman_id = #{salesmanId}
+            </if>
     </select>
 </mapper>
 

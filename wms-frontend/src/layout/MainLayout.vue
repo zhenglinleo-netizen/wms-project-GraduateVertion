@@ -23,9 +23,9 @@
     @close="handleMenuClose"
   >
         <!-- 菜单项渲染 -->
-        <template v-for="item in menuItems" :key="item.index">
+        <template v-for="item in filteredMenuItems" :key="item.index">
           <!-- 有子菜单的菜单项 -->
-          <el-sub-menu :index="item.index" v-if="item.children && (!item.requireAdmin || userStore.user?.role === 'admin')">
+          <el-sub-menu :index="item.index" v-if="item.children">
             <template #title>
               <el-icon class="menu-icon"><component :is="item.icon" /></el-icon>
               <span>{{ item.title }}</span>
@@ -42,10 +42,11 @@
           <!-- 无子菜单的菜单项 -->
           <el-menu-item 
             :index="item.index" 
-            v-else-if="!item.requireAdmin || userStore.user?.role === 'admin'"
+            v-else
           >
             <el-icon class="menu-icon"><component :is="item.icon" /></el-icon>
             <span>{{ item.title }}</span>
+            <el-badge v-if="item.index === '/notification-center' && unreadCount > 0" :value="unreadCount" class="menu-badge" />
           </el-menu-item>
         </template>
       </el-menu>
@@ -77,7 +78,10 @@
           </div>
           <el-dropdown trigger="hover" class="user-dropdown">
             <div class="user-info">
-              <el-avatar :size="32" :icon="UserFilled" class="user-avatar" />
+              <el-avatar :size="32" :icon="UserFilled" class="user-avatar" :style="{
+                background: getRoleAvatarColor(userStore.user?.role),
+                boxShadow: getRoleAvatarShadow(userStore.user?.role)
+              }" />
               <span class="welcome-text">欢迎，<span class="username-highlight">{{ userStore.user?.realName || userStore.user?.username }}</span></span>
             </div>
             <template #dropdown>
@@ -306,8 +310,8 @@
               </el-button>
             </el-space>
             
-            <el-row v-if="materialStore.similarMaterials.filter(item => item.similarity > 0.65 && item.status === 1).length > 0" :gutter="10">
-              <el-col v-for="item in materialStore.similarMaterials.filter(item => item.similarity > 0.65 && item.status === 1)" :key="item.id" :span="12">
+            <el-row v-if="sortedSimilarMaterials.length > 0" :gutter="10">
+              <el-col v-for="item in sortedSimilarMaterials" :key="item.id" :span="12">
                 <el-card 
                   shadow="hover" 
                   :body-style="{ padding: '15px' }"
@@ -335,8 +339,8 @@
                     {{ item.productName }}
                   </el-text>
                   <el-progress 
-                    :percentage="item.similarity * 100" 
-                    :format="() => `${(item.similarity * 100).toFixed(0)}%`" 
+                    :percentage="Math.min(100, Math.max(0, (item.similarity || 0) * 100))" 
+                    :format="() => `${Math.min(100, Math.max(0, (item.similarity || 0) * 100)).toFixed(0)}%`" 
                     :size="'small'" 
                     style="margin-bottom: 8px;"
                     :stroke-width="8"
@@ -372,7 +376,7 @@
                           ¥{{ item.price.toFixed(2) }}
                         </el-text>
                         <el-text size="small" style="display: block; margin-top: 8px;">
-                          相似度: {{ (item.similarity * 100).toFixed(0) }}%
+                          相似度: {{ Math.min(100, Math.max(0, (item.similarity || 0) * 100)).toFixed(0) }}%
                         </el-text>
                         <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e0e0e0;">
                           <el-space direction="vertical" size="6">
@@ -415,15 +419,15 @@
                 </el-card>
               </el-col>
             </el-row>
-            <el-empty v-else description="暂无相似度大于65%的辅料" :image-size="60" />
+            <el-empty v-else description="暂无相似辅料" :image-size="60" />
           </div>
           
           <!-- 推荐辅料 -->
           <div>
             <el-text type="primary" size="large" style="display: block; margin-bottom: 10px;">你可能需要</el-text>
             
-            <el-row v-if="materialStore.recommendations.length > 0" :gutter="10">
-              <el-col v-for="rec in materialStore.recommendations" :key="rec.id" :span="12">
+            <el-row v-if="randomRecommendations.length > 0" :gutter="10">
+              <el-col v-for="rec in randomRecommendations" :key="rec.id" :span="12">
                 <el-card 
                   shadow="hover" 
                   :body-style="{ padding: '10px' }"
@@ -512,7 +516,7 @@
 </template>
 
 <script setup>
-import { computed, ref, reactive, onMounted } from 'vue'
+import { computed, ref, reactive, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useMaterialStore } from '@/stores/material'
@@ -521,16 +525,28 @@ import { changePassword } from '@/api/user'
 import { getMaterialList } from '@/api/material'
 import { recommendProducts } from '@/api/product'
 import { getProjectList, getSchemeListByProjectId, addMaterialToScheme } from '@/api/project'
-import { getInventoryList } from '@/api/inventory'
+
 import { uploadMultipleFiles } from '@/api/file'
 import { SwitchButton, OfficeBuilding, Link, GoodsFilled, UserFilled, Edit, ArrowLeft, Search, Odometer, Folder, List, ShoppingCart, Box, PieChart, Setting, Upload, UploadFilled, Star, Share, DataAnalysis, Delete, BellFilled, View } from '@element-plus/icons-vue'
 import { processImageUrl, getProcessedImageUrl, getImagePreviewList } from '@/utils/imageProcessor'
+import { useNotification } from '@/composables/useNotification'
 import ProjectSchemeDialog from '../components/ProjectSchemeDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const materialStore = useMaterialStore()
+
+// 初始化通知组合式函数
+const { unreadCount, latestNotices, fetchNotifications } = useNotification(userStore.user?.id || 0)
+
+// 监听用户ID变化，重新初始化通知
+watch(() => userStore.user?.id, (newUserId) => {
+  if (newUserId) {
+    // 重新获取通知
+    fetchNotifications()
+  }
+}, { immediate: true })
 
 // 辅料详情折叠面板状态
 const detailCollapseActive = ref(['description'])
@@ -545,76 +561,84 @@ const isUploadingMoreImages = ref(false)
 
 // 项目方案对话框 - 状态已移至 material store 管理
 
+// 计算属性：处理"你可能需要"的随机推荐（最多4个）
+const randomRecommendations = computed(() => {
+  const recommendations = [...materialStore.recommendations]
+  // 随机排序
+  for (let i = recommendations.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[recommendations[i], recommendations[j]] = [recommendations[j], recommendations[i]]
+  }
+  // 最多显示4个
+  return recommendations.slice(0, 4)
+})
+
+// 计算属性：处理"相似辅料推荐"的排序和数量限制（最多4个）
+const sortedSimilarMaterials = computed(() => {
+  return [...materialStore.similarMaterials]
+    .filter(item => item.status === 1) // 只保留上架状态的辅料，移除相似度限制
+    .sort((a, b) => b.similarity - a.similarity) // 按相似度降序排序
+    .slice(0, 4) // 最多显示4个
+})
+
+
+
 const activeMenu = computed(() => route.path)
 
 // 当前页面名称
 const currentPageName = computed(() => {
-  const routeMap = {
-    '/dashboard': '仪表盘',
-    '/material-library': '智能辅料库',
-    '/project-scheme': '项目方案管理',
-    '/requirement-management': '采购需求管理',
-    '/purchase-management': '采购管理',
-    '/inventory-management': '库存管理',
-    '/material-management': '辅料管理',
-    '/material-recycle': '辅料回收站',
-    '/supplier': '供应商库',
-    '/supplier/relationship': '供需关系管理',
-    '/data-analysis': '数据分析与报表',
-    '/system-management': '系统概览',
-    '/category-management': '分类管理',
-    '/user': '用户管理'
-  }
-  return routeMap[route.path] || '首页'
-})
+    const routeMap = {
+      '/dashboard': '概览',
+      '/material-library': '智能辅料库',
+      '/purchase-cart-scheme': '采购车与项目方案',
+      '/requirement-management': '采购需求管理',
+
+
+      '/material-management': '辅料管理',
+      '/material-recycle': '辅料回收站',
+      '/supplier': '供应商库',
+      '/supplier/relationship': '供需关系管理',
+      '/data-analysis': '数据分析与报表',
+      '/system-management': '系统概览',
+      '/inventory-log': '库存操作记录',
+
+      '/category-management': '分类管理',
+      '/user': '用户管理'
+    }
+    return routeMap[route.path] || '首页'
+  })
 
 // 菜单项数据
 const menuItems = [
-  {
-    index: '/dashboard',
-    icon: Odometer,
-    title: '仪表盘'
-  },
-  {
-    index: '/material-library',
-    icon: Search,
-    title: '智能辅料库'
-  },
-  {
-    index: '/project-scheme',
-    icon: Folder,
-    title: '项目方案管理'
-  },
-  {
-    index: '/requirement-management',
-    icon: List,
-    title: '采购需求管理'
-  },
-  {
-    index: '/purchase-management',
-    icon: ShoppingCart,
-    title: '采购管理'
-  },
+  {    index: '/dashboard',    icon: Odometer,    title: '概览',    roles: ['admin', 'purchaser', 'salesman']  },
+  {    index: '/material-library',    icon: Search,    title: '智能辅料库',    roles: ['purchaser', 'salesman']  },
+  {    index: '/purchase-cart-scheme',    icon: ShoppingCart,    title: '采购车与项目方案',    roles: ['purchaser']  },
+  {    index: '/requirement-management',    icon: List,    title: '采购需求管理',    roles: ['admin', 'purchaser', 'salesman']  },
+
   {
     index: '/material-management',
     icon: GoodsFilled,
     title: '辅料管理',
-    requireAdmin: true,
+    roles: ['admin', 'salesman'],
     children: [
       {
         index: '/material-management',
         icon: GoodsFilled,
-        title: '辅料管理库'
+        title: '辅料管理库',
+        roles: ['admin', 'salesman']
       },
+
       {
-        index: '/inventory-management',
-        icon: Box,
-        title: '库存管理'
+        index: '/category-management',
+        icon: List,
+        title: '分类管理',
+        roles: ['admin']
       },
       {
         index: '/material-recycle',
         icon: Delete,
-        title: '辅料回收站'
+        title: '辅料回收站',
+        roles: ['admin']
       }
     ]
   },
@@ -622,54 +646,64 @@ const menuItems = [
     index: '/supplier',
     icon: UserFilled,
     title: '供应商管理',
-    requireAdmin: true,
+    roles: ['admin', 'salesman'],
     children: [
       {
         index: '/supplier',
         icon: OfficeBuilding,
-        title: '供应商库'
+        title: '供应商库',
+        roles: ['admin', 'salesman']
       },
       {
         index: '/supplier/relationship',
         icon: Link,
-        title: '供需关系管理'
+        title: '供需关系管理',
+        roles: ['admin', 'salesman']
       }
     ]
   },
+  {    index: '/data-analysis',    icon: PieChart,    title: '数据分析与报表',    roles: ['admin', 'purchaser', 'salesman']  },
+  {    index: '/notification-center',    icon: BellFilled,    title: '消息中心',    roles: ['admin', 'purchaser', 'salesman']  },
+  {    index: '/shipping-address',    icon: OfficeBuilding,    title: '收货地址管理',    roles: ['purchaser']  },
   {
-    index: '/data-analysis',
-    icon: PieChart,
-    title: '数据分析与报表'
+    index: '/inventory-log',
+    icon: Box,
+    title: '库存操作记录',
+    roles: ['admin', 'salesman']
   },
+
   {
-    index: '/notification-center',
-    icon: BellFilled,
-    title: '消息中心'
-  },
-  {
-    index: '/system-management',
-    icon: Setting,
-    title: '系统管理',
-    requireAdmin: true,
-    children: [
-      {
-        index: '/system-management',
-        icon: Setting,
-        title: '系统概览'
-      },
-      {
-        index: '/category-management',
-        icon: List,
-        title: '分类管理'
-      },
-      {
-        index: '/user',
-        icon: UserFilled,
-        title: '用户管理'
-      }
-    ]
+    index: '/user',
+    icon: UserFilled,
+    title: '用户管理',
+    roles: ['admin']
   }
 ]
+
+// 根据用户角色过滤菜单项
+const filteredMenuItems = computed(() => {
+  const userRole = userStore.user?.role || 'salesman'
+  // 处理角色映射：buyer -> purchaser
+  const currentRole = userRole === 'buyer' ? 'purchaser' : userRole
+  
+  const filterMenu = (menuList) => {
+    return menuList.filter(item => {
+      // 检查当前菜单项是否对应用户角色可见
+      const isVisible = item.roles.includes(currentRole)
+      
+      // 如果有子菜单，递归过滤
+      if (isVisible && item.children) {
+        item.children = filterMenu(item.children)
+        // 如果子菜单过滤后为空，不显示该菜单项
+        return item.children.length > 0
+      }
+      
+      return isVisible
+    })
+  }
+  
+  return filterMenu(menuItems)
+})
 
 
 
@@ -745,11 +779,40 @@ const handleLogout = () => {
 const translateRole = (role) => {
   const roleMap = {
     'admin': '管理员',
-    'designer': '设计师',
     'buyer': '采购员',
-    'member': '成员'
+    'salesman': '业务员'
   }
   return roleMap[role] || '普通用户'
+}
+
+// 角色类型获取
+const getRoleType = (role) => {
+  const roleTypeMap = {
+    'admin': 'danger',
+    'salesman': 'primary',
+    'buyer': 'warning'
+  }
+  return roleTypeMap[role] || 'info'
+}
+
+// 角色头像颜色获取
+const getRoleAvatarColor = (role) => {
+  const roleColorMap = {
+    'admin': 'linear-gradient(135deg, #f56c6c 0%, #f5222d 100%)',
+    'salesman': 'linear-gradient(135deg, #1976d2 0%, #2196f3 100%)',
+    'buyer': 'linear-gradient(135deg, #e6a23c 0%, #faad14 100%)'
+  }
+  return roleColorMap[role] || 'linear-gradient(135deg, #1976d2 0%, #2196f3 100%)'
+}
+
+// 角色头像阴影获取
+const getRoleAvatarShadow = (role) => {
+  const roleShadowMap = {
+    'admin': '0 4px 12px rgba(245, 108, 108, 0.3)',
+    'salesman': '0 4px 12px rgba(33, 150, 243, 0.3)',
+    'buyer': '0 4px 12px rgba(230, 162, 60, 0.3)'
+  }
+  return roleShadowMap[role] || '0 4px 12px rgba(33, 150, 243, 0.3)'
 }
 
 // 侧边栏状态管理
@@ -830,7 +893,6 @@ const handleClickOutside = (event) => {
 
 // 通知相关
 const notices = ref([])
-const unreadCount = ref(0)
 
 const handleRefreshNotifications = () => {
   // 刷新通知列表
@@ -853,7 +915,6 @@ const loadNotifications = async () => {
     const response = await getNoticeList(userStore.user?.id || 0, 10)
     if (response.code === 200) {
       notices.value = response.data || []
-      unreadCount.value = notices.value.filter(notice => notice.isRead === 0).length
     }
   } catch (error) {
     console.error('加载通知失败:', error)
@@ -872,8 +933,7 @@ onMounted(() => {
   // 加载收藏数据
   loadFavorites()
   
-  // 加载通知
-  loadNotifications()
+  // 通知加载由 useNotification 组合式函数自动处理
 })
 
 // 加载收藏数据
@@ -905,51 +965,86 @@ const toggleFavorite = (materialId) => {
 
 
 
-// 加载推荐辅料
-const loadRecommendations = (item) => {
-  // Mock collaborative filtering recommendations
-  // In a real app, this would call an API like /api/recommendations?productId=...
-  const recommendations = [
-    {
-      id: 101,
-      productName: '推荐搭配：' + (item.category === '面料' ? '同色系纽扣' : '配套里布'),
-      price: 15.5,
-      image: '',
-      reason: '95%的用户同时也购买了此商品'
-    },
-    {
-      id: 102,
-      productName: '推荐搭配：' + (item.category === '面料' ? '缝纫线' : '粘合衬'),
-      price: 5.0,
-      image: '',
-      reason: '经常一起使用的辅料'
+// 加载推荐辅料（随机推荐）
+const loadRecommendations = async (item) => {
+  try {
+    // 获取所有产品，然后随机选择作为推荐
+    const res = await request({
+      url: '/product/list',
+      method: 'get'
+    })
+    
+    if (res.code === 200 && res.data) {
+      let allProducts = res.data
+      // 过滤掉当前产品和下架产品
+      allProducts = allProducts.filter(prod => prod.id !== item.id && prod.status === 1)
+      
+      // 随机打乱产品顺序
+      allProducts.sort(() => Math.random() - 0.5)
+      
+      // 取前4个作为推荐
+      const recommendations = allProducts.slice(0, 4).map((prod, index) => {
+        const processedImage = getProcessedImageUrl(prod)
+        return {
+          id: prod.id,
+          productName: prod.productName,
+          price: prod.price,
+          image: processedImage,
+          reason: index === 0 ? '热门推荐' : index === 1 ? '经常一起使用' : index === 2 ? '用户喜欢' : '相似搭配'
+        }
+      })
+      
+      materialStore.setRecommendations(recommendations)
+    } else {
+      // 如果获取失败，使用默认推荐
+      const defaultRecommendations = [
+        {
+          id: 101,
+          productName: '推荐搭配：' + (item.category === '面料' ? '同色系纽扣' : '配套里布'),
+          price: 15.5,
+          image: '',
+          reason: '热门推荐'
+        },
+        {
+          id: 102,
+          productName: '推荐搭配：' + (item.category === '面料' ? '缝纫线' : '粘合衬'),
+          price: 5.0,
+          image: '',
+          reason: '经常一起使用的辅料'
+        }
+      ]
+      materialStore.setRecommendations(defaultRecommendations)
     }
-  ]
-  materialStore.setRecommendations(recommendations)
+  } catch (error) {
+    console.error('加载推荐辅料失败:', error)
+    // 发生错误时使用默认推荐
+    const defaultRecommendations = [
+      {
+        id: 101,
+        productName: '推荐搭配：' + (item.category === '面料' ? '同色系纽扣' : '配套里布'),
+        price: 15.5,
+        image: '',
+        reason: '热门推荐'
+      },
+      {
+        id: 102,
+        productName: '推荐搭配：' + (item.category === '面料' ? '缝纫线' : '粘合衬'),
+        price: 5.0,
+        image: '',
+        reason: '经常一起使用的辅料'
+      }
+    ]
+    materialStore.setRecommendations(defaultRecommendations)
+  }
 }
 
 // 加载相似辅料
 const loadSimilarMaterials = async (item) => {
   try {
-    // 并行获取相似辅料和库存数据
-    const [res, inventoryRes] = await Promise.all([
-      recommendProducts(item.id),
-      getInventoryList()
-    ])
+    // 获取相似辅料数据
+    const res = await recommendProducts(item.id)
     
     if (res.code === 200 && res.data) {
-      // 构建库存映射
-      const inventoryData = inventoryRes.data || []
-      const inventoryMap = new Map()
-      
-      inventoryData.forEach(inv => {
-        // 使用产品编码作为键，确保能正确匹配
-        const productCode = inv.productCode || inv.materialCode || inv.product_code || inv.material_code
-        if (productCode) {
-          inventoryMap.set(productCode, inv)
-        }
-      })
-      
       // Map backend products to frontend format
       const similarMaterials = res.data
         .filter(prod => prod.status === 1) // 只保留上架状态的辅料
@@ -957,27 +1052,43 @@ const loadSimilarMaterials = async (item) => {
           // Process image URL using the same logic as main materials
           const processedImage = getProcessedImageUrl(prod)
           
-          // 获取库存数据
-          const inventory = inventoryMap.get(prod.productCode)
-          const stock = inventory ? (inventory.quantity || 0) : 0
-          
           const processedMaterial = {
             ...prod,
             image: processedImage, // Use the same image processing logic
             similarity: prod.similarity, // Use real similarity score from backend
-            stock: stock // Add stock information
+            stock: prod.stock || 0 // Use stock from product data
           }
           
           return processedMaterial
         })
       
       materialStore.setSimilarMaterials(similarMaterials)
+    } else if (res.code !== 200) {
+      // 处理后端返回的错误提示
+      if (res.message && res.message.includes('向量数据不存在')) {
+        // 向量数据不存在，显示友好提示，不使用错误弹窗
+        console.warn('辅料向量数据不存在:', res.message)
+        materialStore.setSimilarMaterials([])
+      } else {
+        // 其他错误，显示警告提示
+        ElMessage.warning(res.message || '加载相似辅料失败')
+        materialStore.setSimilarMaterials([])
+      }
     } else {
       materialStore.setSimilarMaterials([])
     }
   } catch (error) {
     console.error('加载相似辅料失败:', error)
-    materialStore.setSimilarMaterials([])
+    // 处理捕获的错误
+    if (error.message && error.message.includes('向量数据不存在')) {
+      // 向量数据不存在，不显示错误弹窗
+      console.warn('辅料向量数据不存在:', error.message)
+      materialStore.setSimilarMaterials([])
+    } else {
+      // 其他错误，显示错误提示
+      ElMessage.error('加载相似辅料失败，请稍后再试')
+      materialStore.setSimilarMaterials([])
+    }
   }
 }
 
@@ -989,36 +1100,12 @@ const refreshSimilarMaterials = (item) => {
 
 // 显示辅料详情
 const showDetail = async (item, reloadRecommendations = true) => {
-  // 获取真实库存数据
-  try {
-    const inventoryRes = await getInventoryList()
-    const inventoryData = inventoryRes.data || []
-    const inventoryMap = new Map()
-    
-    inventoryData.forEach(inv => {
-      // 使用产品编码或物料编码作为键，确保能正确匹配
-      const productCode = inv.productCode || inv.materialCode || inv.product_code || inv.material_code
-      if (productCode) {
-        inventoryMap.set(productCode, inv)
-      }
-    })
-    
-    // 更新当前物料的库存数据
-    const inventory = inventoryMap.get(item.productCode)
-    if (inventory) {
-      item.stock = inventory.quantity || 0
-    } else {
-      item.stock = 0
-    }
-  } catch (error) {
-    console.error('获取库存数据失败:', error)
-    // 如果获取失败，使用默认值0
-    item.stock = 0
-  }
+  // 设置库存数据（使用产品自身的库存字段）
+  item.stock = item.stock || 0
   
   if (reloadRecommendations) {
-    loadRecommendations(item)
-    loadSimilarMaterials(item)
+    await loadRecommendations(item)
+    await loadSimilarMaterials(item)
   }
   
   // 显示对话框
@@ -1423,14 +1510,29 @@ const handleAddSuccess = () => {
 }
 
 .user-avatar {
-  background: linear-gradient(135deg, #1976d2 0%, #2196f3 100%) !important;
-  box-shadow: 0 4px 12px rgba(33, 150, 243, 0.3) !important;
   transition: all 0.3s ease !important;
 }
 
 .user-info:hover .user-avatar {
   transform: scale(1.1) !important;
   box-shadow: 0 6px 16px rgba(33, 150, 243, 0.4) !important;
+}
+
+/* 角色头像颜色悬停效果 */
+.user-info:hover .user-avatar[style*="f56c6c"] {
+  box-shadow: 0 6px 16px rgba(245, 108, 108, 0.4) !important;
+}
+
+.user-info:hover .user-avatar[style*="1976d2"] {
+  box-shadow: 0 6px 16px rgba(33, 150, 243, 0.4) !important;
+}
+
+.user-info:hover .user-avatar[style*="67c23a"] {
+  box-shadow: 0 6px 16px rgba(103, 194, 58, 0.4) !important;
+}
+
+.user-info:hover .user-avatar[style*="e6a23c"] {
+  box-shadow: 0 6px 16px rgba(230, 162, 60, 0.4) !important;
 }
 
 .welcome-text {
@@ -1604,6 +1706,11 @@ const handleAddSuccess = () => {
   height: 24px;
   border-radius: 8px;
   background-color: rgba(33, 150, 243, 0.1);
+}
+
+.menu-badge {
+  margin-left: 8px;
+  transform: translateY(-8px);
 }
 
 .menu-icon:hover {

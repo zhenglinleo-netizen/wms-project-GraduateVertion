@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.wms.mapper.SystemConfigMapper">
+    <select id="findByKey" resultType="com.example.wms.entity.SystemConfig">
+        SELECT id, config_key as configKey, config_value as configValue, description, update_time as updateTime
+        FROM system_config
+        WHERE config_key = #{configKey}
+    </select>
+    
+    <select id="findAll" resultType="com.example.wms.entity.SystemConfig">
+        SELECT id, config_key as configKey, config_value as configValue, description, update_time as updateTime
+        FROM system_config
+    </select>
+    
+    <insert id="insert" parameterType="com.example.wms.entity.SystemConfig">
+        INSERT INTO system_config (config_key, config_value, description, update_time)
+        VALUES (#{configKey}, #{configValue}, #{description}, NOW())
+    </insert>
+    
+    <update id="update" parameterType="com.example.wms.entity.SystemConfig">
+        UPDATE system_config
+        SET config_value = #{configValue},
+            description = #{description},
+            update_time = NOW()
+        WHERE config_key = #{configKey}
+    </update>
+    
+    <delete id="delete" parameterType="String">
+        DELETE FROM system_config
+        WHERE config_key = #{configKey}
+    </delete>
+</mapper>

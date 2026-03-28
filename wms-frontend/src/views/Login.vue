@@ -49,13 +49,14 @@
           <div v-if="activeTab === 'login'" class="form-panel">
             <h2 class="form-title">登录</h2>
             <el-form :model="loginForm" :rules="loginRules" ref="loginFormRef" class="login-form">
-              <!-- 账号输入 -->
+              <!-- 手机号输入 -->
               <el-form-item prop="account">
                 <el-input
                   v-model="loginForm.account"
-                  placeholder="手机号或邮箱"
-                  :prefix-icon="User"
+                  placeholder="请输入手机号"
+                  :prefix-icon="Iphone"
                   class="form-input"
+                  @keydown.enter="handleLogin"
                 />
               </el-form-item>
               
@@ -69,6 +70,7 @@
                   placeholder="密码"
                   :prefix-icon="Lock"
                   class="form-input"
+                  @keydown.enter="handleLogin"
                 >
                   <template #suffix>
                     <el-icon @click="loginPasswordVisible = !loginPasswordVisible" style="cursor: pointer">
@@ -125,7 +127,7 @@
             <el-form :model="registerForm" :rules="registerRules" ref="registerFormRef" class="register-form">
               <!-- 用户名输入 -->
               <el-form-item prop="username">
-                <el-input v-model="registerForm.username" placeholder="用户名" :prefix-icon="User" class="form-input" />
+                <el-input v-model="registerForm.username" placeholder="用户名" :prefix-icon="User" class="form-input" @keydown.enter="handleRegister" />
               </el-form-item>
               
               <!-- 密码输入 -->
@@ -138,35 +140,36 @@
                   :suffix-icon="registerPasswordVisible ? View : Hide"
                   @click:suffix="registerPasswordVisible = !registerPasswordVisible"
                   class="form-input" 
+                  @keydown.enter="handleRegister"
                 />
               </el-form-item>
               
               <!-- 真实姓名输入 -->
               <el-form-item prop="realName">
-                <el-input v-model="registerForm.realName" placeholder="真实姓名" :prefix-icon="Postcard" class="form-input" />
+                <el-input v-model="registerForm.realName" placeholder="真实姓名" :prefix-icon="Postcard" class="form-input" @keydown.enter="handleRegister" />
               </el-form-item>
               
               <!-- 手机号输入 -->
               <el-form-item prop="phone">
-                <el-input v-model="registerForm.phone" placeholder="手机号" :prefix-icon="Iphone" class="form-input" />
+                <el-input v-model="registerForm.phone" placeholder="手机号" :prefix-icon="Iphone" class="form-input" @keydown.enter="handleRegister" />
               </el-form-item>
               
               <!-- 邮箱输入 -->
               <el-form-item prop="email">
-                <el-input v-model="registerForm.email" placeholder="邮箱" :prefix-icon="Message" class="form-input" />
+                <el-input v-model="registerForm.email" placeholder="邮箱" :prefix-icon="Message" class="form-input" @keydown.enter="handleRegister" />
               </el-form-item>
               
               <!-- 公司输入 -->
               <el-form-item prop="company">
-                <el-input v-model="registerForm.company" placeholder="公司" :prefix-icon="OfficeBuilding" class="form-input" />
+                <el-input v-model="registerForm.company" placeholder="公司" :prefix-icon="OfficeBuilding" class="form-input" @keydown.enter="handleRegister" />
               </el-form-item>
               
               <!-- 角色选择 -->
               <el-form-item prop="role">
-                <el-select v-model="registerForm.role" placeholder="选择角色" class="form-select">
+                <el-select v-model="registerForm.role" placeholder="选择角色" class="form-select" @change="handleRoleChange" @keydown.enter="handleRegister">
                   <el-option label="管理员" value="admin" />
-                  <el-option label="设计师" value="designer" />
-                  <el-option label="采购员" value="buyer" />
+                  <el-option label="业务员" value="salesman" />
+                  <el-option label="采购员" value="purchaser" />
                 </el-select>
               </el-form-item>
               
@@ -273,13 +276,16 @@ const registerForm = reactive({
   phone: '',
   email: '',
   company: '',
-  role: 'designer'
+  role: 'purchaser'
 })
 
 
 
 const loginRules = {
-  account: [{ required: true, message: '请输入手机号或邮箱', trigger: 'blur' }],
+  account: [
+    { required: true, message: '请输入手机号', trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' }
+  ],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 
@@ -371,6 +377,15 @@ const handleForgotPassword = async () => {
       }
     }
   })
+}
+
+// 处理角色变化，自动填充公司字段
+const handleRoleChange = (value) => {
+  if (value === 'admin') {
+    registerForm.company = '平台管理员'
+  } else if (value === 'salesman') {
+    registerForm.company = '默认'
+  }
 }
 </script>
 

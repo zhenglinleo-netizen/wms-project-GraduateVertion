@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 public class Product {
     private Long id;
     private Long categoryId;
+    private Long supplierId;
     private String productCode;
     private String productName;
     private String category;
@@ -30,6 +31,17 @@ public class Product {
     private Float similarity;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
+    private BigDecimal stock;
+    private Integer minStock;
+    private BigDecimal maxStock;
+    private BigDecimal stockThreshold;
+    private BigDecimal alertThreshold;
+    private Integer alertRange;
+    
+    // 为了兼容getName()方法的调用
+    public String getName() {
+        return this.productName;
+    }
 }
 
 

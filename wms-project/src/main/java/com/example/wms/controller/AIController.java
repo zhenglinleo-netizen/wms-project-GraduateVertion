@@ -5,6 +5,7 @@ import com.example.wms.entity.Product;
 import com.example.wms.service.MultimodalEmbeddingService;
 import com.example.wms.service.MilvusService;
 import com.example.wms.service.ProductService;
+import com.example.wms.service.TextImageEmbeddingService;
 import com.example.wms.service.ZhipuAIService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,9 @@ public class AIController {
 
     @Autowired
     private MilvusService milvusService;
+
+    @Autowired
+    private TextImageEmbeddingService textImageEmbeddingService;
 
     @PostMapping("/recognize")
     public Result<Map<String, Object>> recognizeMaterial(@RequestParam("file") MultipartFile file) {
@@ -131,7 +135,7 @@ public class AIController {
                 // 4. 保存向量到Milvus
                 log.info("开始保存向量到Milvus...");
                 log.info("准备插入数据");
-                log.info("Collection名称: materials");
+                log.info("Collection名称: materials_multi");
                 log.info("插入向量数量: 1");
                 log.info("辅料ID: {}", productId);
                 log.info("向量维度: {}", vector.size());
@@ -144,12 +148,13 @@ public class AIController {
                 
                 long milvusStartTime = System.currentTimeMillis();
                 try {
-                    milvusService.insert("materials", null, vectors, ids);
+                    // 只存储到materials_multi集合（新的多模态向量）
+                    milvusService.insert("materials_multi", null, vectors, ids);
                     long milvusEndTime = System.currentTimeMillis();
                     
                     log.info("向量保存到Milvus成功");
                     log.info("保存耗时: {} ms", milvusEndTime - milvusStartTime);
-                    log.info("collection: materials");
+                    log.info("collection: materials_multi");
                     log.info("辅料ID: {}", productId);
                     log.info("向量维度: {}", vector.size());
                 } catch (Exception milvusException) {
@@ -187,6 +192,179 @@ public class AIController {
             return Result.error("向量化失败: " + errorMessage);
         } finally {
             log.info("=== 向量化流程结束 ===");
+        }
+    }
+
+    @PostMapping("/vectorize-text-image")
+    public Result<String> vectorizeTextImageAndStore(@RequestParam("productId") Long productId, @RequestParam("file") MultipartFile file) {
+        try {
+            log.info("=== 文本和图片向量化流程开始 ===");
+            
+            if (productId == null) {
+                log.error("向量化请求失败: 辅料ID不能为空");
+                return Result.error("辅料ID不能为空");
+            }
+
+            log.info("收到文本和图片向量化请求");
+            log.info("辅料ID: {}", productId);
+            if (file != null && !file.isEmpty()) {
+                log.info("文件名: {}", file.getOriginalFilename());
+                log.info("文件大小: {} 字节", file.getSize());
+                log.info("文件类型: {}", file.getContentType());
+            } else {
+                log.info("未提供图片文件");
+            }
+
+            // 1. 获取辅料信息
+            log.info("开始获取辅料信息...");
+            Product product = productService.getProductById(productId);
+            if (product == null) {
+                log.error("向量化请求失败: 辅料不存在，ID: {}", productId);
+                return Result.error("辅料不存在");
+            }
+            log.info("获取辅料信息成功");
+            log.info("辅料名称: {}", product.getProductName());
+            log.info("辅料颜色: {}", product.getColor());
+            log.info("辅料风格: {}", product.getStyle());
+
+            // 2. 构建辅料信息Map
+            log.info("开始构建辅料信息Map...");
+            Map<String, Object> materialInfo = new HashMap<>();
+            materialInfo.put("productName", product.getProductName());
+            materialInfo.put("color", product.getColor());
+            materialInfo.put("specificType", product.getType());
+            materialInfo.put("style", product.getStyle());
+            log.info("构建辅料信息Map成功");
+            log.debug("辅料信息Map: {}", materialInfo);
+
+            // 3. 文本和图片向量化
+            log.info("开始文本和图片向量化...");
+            long vectorizeStartTime = System.currentTimeMillis();
+            try {
+                List<Float> vector = textImageEmbeddingService.embedMaterial(materialInfo, file);
+                long vectorizeEndTime = System.currentTimeMillis();
+                log.info("文本和图片向量化完成，耗时: {} ms", vectorizeEndTime - vectorizeStartTime);
+                log.info("文本和图片向量化成功，向量维度: {}", vector.size());
+                if (vector.size() > 0) {
+                    log.debug("向量前10个值: {}", vector.subList(0, Math.min(10, vector.size())));
+                    log.debug("向量后10个值: {}", vector.subList(Math.max(0, vector.size() - 10), vector.size()));
+                }
+
+                // 4. 保存向量到Milvus
+                log.info("开始保存向量到Milvus...");
+                log.info("准备插入数据");
+                log.info("插入向量数量: 1");
+                log.info("辅料ID: {}", productId);
+                log.info("向量维度: {}", vector.size());
+                log.info("向量前5个值: {}", vector.subList(0, Math.min(5, vector.size())));
+                
+                List<List<Float>> vectors = new ArrayList<>();
+                vectors.add(vector);
+                List<Long> ids = new ArrayList<>();
+                ids.add(productId);
+                
+                long milvusStartTime = System.currentTimeMillis();
+                try {
+                    // 只存储到materials_multi集合（新的多模态向量）
+                    milvusService.insert("materials_multi", null, vectors, ids);
+                    long milvusEndTime = System.currentTimeMillis();
+                    
+                    log.info("向量保存到Milvus成功");
+                    log.info("保存耗时: {} ms", milvusEndTime - milvusStartTime);
+                    log.info("collections: materials_multi");
+                    log.info("辅料ID: {}", productId);
+                    log.info("向量维度: {}", vector.size());
+                } catch (Exception milvusException) {
+                    log.error("保存向量到Milvus失败: {}", milvusException.getMessage(), milvusException);
+                    throw new RuntimeException("保存向量到Milvus失败: " + milvusException.getMessage(), milvusException);
+                }
+            } catch (Exception vectorizeException) {
+                log.error("文本和图片向量化失败: {}", vectorizeException.getMessage(), vectorizeException);
+                throw new RuntimeException("文本和图片向量化失败: " + vectorizeException.getMessage(), vectorizeException);
+            }
+            
+            log.info("=== 文本和图片向量化流程完成 ===");
+
+            return Result.success("文本和图片向量化并存储成功");
+        } catch (RuntimeException e) {
+            // 处理运行时异常
+            log.error("向量化运行时失败: {}", e.getMessage(), e);
+            log.error("异常类型: {}", e.getClass().getName());
+            String errorMessage = e.getMessage();
+            if (errorMessage == null) {
+                errorMessage = "未知运行时错误，请查看服务器日志获取详细信息";
+                log.error("异常消息为null，使用默认错误信息");
+            }
+            return Result.error("向量化失败: " + errorMessage);
+        } catch (Exception e) {
+            // 处理其他异常
+            log.error("向量化失败: {}", e.getMessage(), e);
+            log.error("异常详情:", e);
+            log.error("异常类型: {}", e.getClass().getName());
+            String errorMessage = e.getMessage();
+            if (errorMessage == null) {
+                errorMessage = "未知错误，请查看服务器日志获取详细信息";
+                log.error("异常消息为null，使用默认错误信息");
+            }
+            return Result.error("向量化失败: " + errorMessage);
+        } finally {
+            log.info("=== 文本和图片向量化流程结束 ===");
+        }
+    }
+
+    /**
+     * 批量向量化辅料
+     */
+    @PostMapping("/vectorize-text-image-batch")
+    public Result<String> batchVectorizeTextImage() {
+        try {
+            log.info("=== 批量文本和图片向量化流程开始 ===");
+            
+            // 获取所有辅料
+            List<Product> products = productService.getAllProducts();
+            log.info("获取到 {} 条辅料数据", products.size());
+            
+            int successCount = 0;
+            int failCount = 0;
+            
+            for (Product product : products) {
+                try {
+                    log.info("处理辅料: {} (ID: {})", product.getProductName(), product.getId());
+                    
+                    // 构建辅料信息Map
+                    Map<String, Object> materialInfo = new HashMap<>();
+                    materialInfo.put("productName", product.getProductName());
+                    materialInfo.put("color", product.getColor());
+                    materialInfo.put("specificType", product.getType());
+                    materialInfo.put("style", product.getStyle());
+                    
+                    // 文本和图片向量化（这里暂时不处理图片，因为没有图片文件）
+                    List<Float> vector = textImageEmbeddingService.embedMaterial(materialInfo, null);
+                    
+                    // 保存向量到Milvus
+                    List<List<Float>> vectors = new ArrayList<>();
+                    vectors.add(vector);
+                    List<Long> ids = new ArrayList<>();
+                    ids.add(product.getId());
+                    
+                    // 只存储到materials_multi集合（新的多模态向量）
+                    milvusService.insert("materials_multi", null, vectors, ids);
+                    
+                    successCount++;
+                    log.info("辅料 {} 向量化成功", product.getProductName());
+                } catch (Exception e) {
+                    failCount++;
+                    log.error("辅料 {} 向量化失败: {}", product.getProductName(), e.getMessage());
+                }
+            }
+            
+            log.info("=== 批量文本和图片向量化流程完成 ===");
+            log.info("成功: {} 条，失败: {} 条", successCount, failCount);
+            
+            return Result.success("批量向量化完成，成功: " + successCount + " 条，失败: " + failCount + " 条");
+        } catch (Exception e) {
+            log.error("批量向量化失败: {}", e.getMessage(), e);
+            return Result.error("批量向量化失败: " + e.getMessage());
         }
     }
 

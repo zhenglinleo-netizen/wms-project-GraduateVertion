@@ -5,6 +5,7 @@ import com.example.wms.entity.*;
 import com.example.wms.mapper.*;
 import com.example.wms.service.PurchaseOrderService;
 import com.example.wms.service.UserBehaviorService;
+import com.example.wms.service.NoticeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +36,28 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private SupplierMapper supplierMapper;
     
     @Autowired
+    private PaymentRecordMapper paymentRecordMapper;
+    
+    @Autowired
+    private LogisticsRecordMapper logisticsRecordMapper;
+    
+    @Autowired
     private UserBehaviorService userBehaviorService;
+    
+    @Autowired
+    private com.example.wms.service.ShippingAddressService shippingAddressService;
+    
+    @Autowired
+    private ProjectMapper projectMapper;
+    
+    @Autowired
+    private SchemeMapper schemeMapper;
+    
+    @Autowired
+    private SchemeItemMapper schemeItemMapper;
+    
+    @Autowired
+    private NoticeService noticeService;
     
     private Long getCurrentUserId() {
         try {
@@ -81,9 +103,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     
     @Override
     @Transactional
-    public Result<Void> createPurchaseOrderFromRequirement(Long requirementId) {
+    public Result<Void> createPurchaseOrderFromRequirement(Long requirementId, Long addressId) {
         try {
-            System.out.println("=== 开始创建采购订单，需求单ID: " + requirementId);
+            System.out.println("=== 开始创建采购订单，需求单ID: " + requirementId + ", 收货地址ID: " + addressId);
             
             Requirement requirement = requirementMapper.selectById(requirementId);
             if (requirement == null) {
@@ -115,13 +137,33 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             order.setCreateTime(new Date());
             order.setOrderDate(new Date());
             
+            // 设置收货地址信息
+            if (addressId != null) {
+                // 获取收货地址
+                com.example.wms.entity.ShippingAddress address = shippingAddressService.getShippingAddressById(addressId);
+                if (address != null) {
+                    order.setShippingAddressId(addressId);
+                    order.setConsignee(address.getConsignee());
+                    order.setPhone(address.getPhone());
+                    order.setShippingAddress(address.getProvince() + address.getCity() + address.getDistrict() + address.getDetailAddress());
+                    System.out.println("=== 设置收货地址信息: 收货人=" + address.getConsignee() + ", 电话=" + address.getPhone() + ", 地址=" + order.getShippingAddress());
+                } else {
+                    System.out.println("=== 未找到收货地址，使用默认值");
+                    // 使用默认值
+                    order.setShippingAddressId(addressId);
+                    order.setConsignee("默认收货人");
+                    order.setPhone("13800138000");
+                    order.setShippingAddress("默认收货地址");
+                }
+            }
+            
             System.out.println("=== 采购订单信息: 订单号=" + order.getOrderCode() + ", 创建者ID=" + order.getCreatorId());
             
             BigDecimal totalAmount = BigDecimal.ZERO;
             List<PurchaseOrderItem> orderItems = new ArrayList<>();
             
             for (RequirementItem item : requirementItems) {
-                System.out.println("=== 处理需求明细: 辅料ID=" + item.getMaterialId() + ", 辅料名称=" + item.getMaterialName() + ", 数量=" + item.getQuantity() + ", 单价=" + item.getPrice() + ", 议价单价=" + item.getNegotiatedPrice());
+                System.out.println("=== 处理需求明细: 辅料ID=" + item.getMaterialId() + ", 辅料名称=" + item.getMaterialName() + ", 数量=" + item.getQuantity() + ", 单价=" + item.getPrice() + ", 议价单价=" + item.getPrice());
                 
                 PurchaseOrderItem orderItem = new PurchaseOrderItem();
                 orderItem.setMaterialId(item.getMaterialId());
@@ -131,7 +173,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 orderItem.setQuantity(item.getQuantity() != null ? BigDecimal.valueOf(item.getQuantity()) : BigDecimal.ZERO);
                 orderItem.setUnit(item.getUnit());
                 
-                BigDecimal negotiatedPrice = item.getNegotiatedPrice() != null ? BigDecimal.valueOf(item.getNegotiatedPrice()) : null;
+                BigDecimal negotiatedPrice = item.getPrice() != null ? BigDecimal.valueOf(item.getPrice()) : null;
                 BigDecimal originalPrice = item.getPrice() != null ? BigDecimal.valueOf(item.getPrice()) : BigDecimal.ZERO;
                 BigDecimal unitPrice = negotiatedPrice != null && negotiatedPrice.compareTo(BigDecimal.ZERO) > 0 
                     ? negotiatedPrice : originalPrice;
@@ -147,34 +189,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             order.setTotalAmount(totalAmount);
             System.out.println("=== 订单总金额: " + totalAmount);
             
-            // 先检查是否有可用的供应商
-            Supplier supplier = supplierMapper.selectById(1L);
-            if (supplier != null) {
-                order.setSupplierId(1L);
-                System.out.println("=== 设置供应商ID: 1");
-            } else {
-                // 如果没有ID为1的供应商，查询第一个可用的供应商
-                List<Supplier> suppliers = supplierMapper.selectAll();
-                if (!suppliers.isEmpty()) {
-                    order.setSupplierId(suppliers.get(0).getId());
-                    System.out.println("=== 设置供应商ID: " + suppliers.get(0).getId());
-                } else {
-                    // 如果没有任何供应商，创建一个默认供应商
-                    Supplier defaultSupplier = new Supplier();
-                    defaultSupplier.setSupplierCode("SUPP" + System.currentTimeMillis());
-                    defaultSupplier.setSupplierName("默认供应商");
-                    defaultSupplier.setContactPerson("管理员");
-                    defaultSupplier.setPhone("13800138000");
-                    defaultSupplier.setEmail("admin@example.com");
-                    defaultSupplier.setAddress("默认地址");
-                    defaultSupplier.setRating(5);
-                    defaultSupplier.setStatus(1);
-                    defaultSupplier.setCreateTime(new Date());
-                    supplierMapper.insert(defaultSupplier);
-                    order.setSupplierId(defaultSupplier.getId());
-                    System.out.println("=== 创建并设置默认供应商ID: " + defaultSupplier.getId());
-                }
-            }
+            // 不再设置供应商ID，因为数据库表中已删除该字段
+            System.out.println("=== 跳过供应商设置，数据库表中已删除supplier_id字段");
             
             System.out.println("=== 准备插入采购订单");
             purchaseOrderMapper.insert(order);
@@ -220,7 +236,35 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             return Result.error("采购订单不存在");
         }
         
+        String oldStatus = order.getStatus();
         purchaseOrderMapper.updateStatus(id, status);
+        
+        // 发送通知给采购订单的创建者
+        try {
+            String title = "采购订单状态更新通知";
+            String content = "订单号：" + order.getOrderCode() + "\n" +
+                           "原状态：" + oldStatus + "\n" +
+                           "新状态：" + status + "\n\n" +
+                           "您的采购订单状态已更新，请及时查看。";
+            String type = "业务通知";
+            
+            // 发送通知给订单创建者
+            Notice notice = new Notice();
+            notice.setTitle(title);
+            notice.setContent(content);
+            notice.setType(type);
+            notice.setUserId(order.getCreatorId());
+            notice.setRelatedId(order.getId());
+            notice.setIsRead(0);
+            
+            noticeService.createNotice(notice);
+            System.out.println("采购订单状态更新通知已发送给用户：" + order.getCreatorId());
+        } catch (Exception e) {
+            System.err.println("发送采购订单状态更新通知失败：" + e.getMessage());
+            e.printStackTrace();
+            // 不影响状态更新流程
+        }
+        
         return Result.success(null);
     }
     
@@ -261,15 +305,279 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
     
     @Override
+    @Transactional
     public Result<Void> deletePurchaseOrder(Long id) {
         PurchaseOrder order = purchaseOrderMapper.selectById(id);
         if (order == null) {
             return Result.error("采购订单不存在");
         }
         
-        purchaseOrderItemMapper.deleteByOrderId(id);
+        // 管理员可以删除任何状态的订单
+        // 检查订单状态，只有已完成的订单才能被删除
+        // if (!"completed".equals(order.getStatus())) {
+        //     return Result.error("只能删除已完成的订单");
+        // }
+        
+        // 软删除订单
         purchaseOrderMapper.deleteById(id);
         
+        // 删除相关的项目方案
+        if (order.getRequirementId() != null) {
+            Requirement requirement = requirementMapper.selectById(order.getRequirementId());
+            if (requirement != null) {
+                // 删除需求单
+                requirementItemMapper.deleteByRequirementId(requirement.getId());
+                requirementMapper.deleteById(requirement.getId());
+                
+                // 删除项目方案
+                if (requirement.getProjectId() != null) {
+                    // 删除项目的所有方案
+                List<Scheme> schemes = schemeMapper.getSchemeListByProjectId(requirement.getProjectId());
+                for (Scheme scheme : schemes) {
+                    schemeItemMapper.deleteSchemeItemsBySchemeId(scheme.getId());
+                    schemeMapper.deleteScheme(scheme.getId());
+                }
+                // 删除项目
+                projectMapper.deleteProject(requirement.getProjectId());
+                }
+            }
+        }
+        
         return Result.success(null);
+    }
+    
+    @Override
+    public Result<Map<String, Object>> getRecycledPurchaseOrders(String keyword, Integer page, Integer pageSize) {
+        int offset = (page - 1) * pageSize;
+        
+        List<PurchaseOrder> orders = purchaseOrderMapper.selectRecycledList(keyword, offset, pageSize);
+        int total = purchaseOrderMapper.selectRecycledCount(keyword);
+        
+        Map<String, Object> pageData = new HashMap<>();
+        pageData.put("records", orders);
+        pageData.put("total", total);
+        
+        return Result.success(pageData);
+    }
+    
+    @Override
+    public Result<Void> restorePurchaseOrder(Long id) {
+        PurchaseOrder order = purchaseOrderMapper.selectById(id);
+        if (order == null) {
+            return Result.error("采购订单不存在");
+        }
+        
+        if (order.getIsDeleted() == null || order.getIsDeleted() != 1) {
+            return Result.error("该订单不在回收站中");
+        }
+        
+        purchaseOrderMapper.restoreById(id);
+        return Result.success(null);
+    }
+    
+    @Override
+    public Result<Void> extendDeleteTime(Long id) {
+        PurchaseOrder order = purchaseOrderMapper.selectById(id);
+        if (order == null) {
+            return Result.error("采购订单不存在");
+        }
+        
+        if (order.getIsDeleted() == null || order.getIsDeleted() != 1) {
+            return Result.error("该订单不在回收站中");
+        }
+        
+        purchaseOrderMapper.extendDeleteTime(id);
+        return Result.success(null);
+    }
+    
+    @Override
+    public Result<Void> permanentDeletePurchaseOrder(Long id) {
+        PurchaseOrder order = purchaseOrderMapper.selectById(id);
+        if (order == null) {
+            return Result.error("采购订单不存在");
+        }
+        
+        if (order.getIsDeleted() == null || order.getIsDeleted() != 1) {
+            return Result.error("该订单不在回收站中");
+        }
+        
+        // 先删除订单明细
+        purchaseOrderItemMapper.deleteByOrderId(id);
+        // 再永久删除订单
+        purchaseOrderMapper.permanentDeleteById(id);
+        
+        return Result.success(null);
+    }
+    
+    @Override
+    @Transactional
+    public Result<PaymentRecord> processPayment(Long orderId, String paymentMethod, String remark) {
+        try {
+            PurchaseOrder order = purchaseOrderMapper.selectById(orderId);
+            if (order == null) {
+                return Result.error("采购订单不存在");
+            }
+            
+            if (order.getPaymentStatus() != null && "paid".equals(order.getPaymentStatus())) {
+                return Result.error("该订单已支付");
+            }
+            
+            // 模拟支付过程
+            PaymentRecord paymentRecord = new PaymentRecord();
+            paymentRecord.setOrderId(orderId);
+            paymentRecord.setOrderCode(order.getOrderCode());
+            paymentRecord.setAmount(order.getTotalAmount());
+            paymentRecord.setPaymentMethod(paymentMethod);
+            paymentRecord.setPaymentStatus("success");
+            paymentRecord.setTransactionId("TRX" + System.currentTimeMillis());
+            paymentRecord.setPaymentTime(new Date());
+            paymentRecord.setRemark(remark);
+            paymentRecord.setCreateTime(new Date());
+            
+            paymentRecordMapper.insert(paymentRecord);
+            
+            // 更新订单支付状态
+            order.setPaymentStatus("paid");
+            order.setPaymentMethod(paymentMethod);
+            order.setPaymentTime(new Date());
+            order.setTransactionId(paymentRecord.getTransactionId());
+            purchaseOrderMapper.updateById(order);
+            
+            // 支付成功后向所有业务员发送通知
+            try {
+                String title = "支付成功通知";
+                String content = "订单号：" + order.getOrderCode() + "\n" +
+                               "支付金额：" + order.getTotalAmount() + "\n" +
+                               "支付时间：" + new Date() + "\n" +
+                               "支付方式：" + paymentMethod + "\n\n" +
+                               "订单已支付成功，等待发货。";
+                String type = "payment";
+                
+                // 发送通知给所有业务员
+                noticeService.sendNoticeToSalesmen(title, content, type, order.getId());
+                System.out.println("支付成功通知已发送给所有业务员");
+            } catch (Exception e) {
+                System.err.println("发送支付成功通知失败：" + e.getMessage());
+                e.printStackTrace();
+                // 不影响支付流程
+            }
+            
+            return Result.success(paymentRecord);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("支付处理失败: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public Result<List<PaymentRecord>> getPaymentRecordsByOrderId(Long orderId) {
+        List<PaymentRecord> records = paymentRecordMapper.selectByOrderId(orderId);
+        return Result.success(records);
+    }
+    
+    @Override
+    @Transactional
+    public Result<Void> updateLogisticsStatus(Long orderId, String logisticsStatus, String logisticsCompany, String trackingNumber, String description) {
+        try {
+            PurchaseOrder order = purchaseOrderMapper.selectById(orderId);
+            if (order == null) {
+                return Result.error("采购订单不存在");
+            }
+            
+            // 创建物流记录
+            LogisticsRecord logisticsRecord = new LogisticsRecord();
+            logisticsRecord.setOrderId(orderId);
+            logisticsRecord.setOrderCode(order.getOrderCode());
+            logisticsRecord.setLogisticsCompany(logisticsCompany);
+            logisticsRecord.setTrackingNumber(trackingNumber);
+            logisticsRecord.setStatus(logisticsStatus);
+            logisticsRecord.setDescription(description);
+            logisticsRecord.setCreateTime(new Date());
+            
+            logisticsRecordMapper.insert(logisticsRecord);
+            
+            return Result.success(null);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("物流状态更新失败: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public Result<List<LogisticsRecord>> getLogisticsRecordsByOrderId(Long orderId) {
+        List<LogisticsRecord> records = logisticsRecordMapper.selectByOrderId(orderId);
+        return Result.success(records);
+    }
+    
+    @Override
+    public Result<BigDecimal> getMaterialPurchaseQuantity(Long materialId) {
+        try {
+            BigDecimal quantity = purchaseOrderItemMapper.countMaterialQuantity(materialId);
+            return Result.success(quantity);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("统计辅料成交数量失败: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    public Result<List<Map<String, Object>>> getAllMaterialsPurchaseQuantity() {
+        try {
+            List<Map<String, Object>> result = purchaseOrderItemMapper.countAllMaterialsQuantity();
+            return Result.success(result);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("统计所有辅料成交数量失败: " + e.getMessage());
+        }
+    }
+    
+    @Override
+    @Transactional
+    public Result<Void> confirmReceipt(Long orderId) {
+        try {
+            PurchaseOrder order = purchaseOrderMapper.selectById(orderId);
+            if (order == null) {
+                return Result.error("采购订单不存在");
+            }
+            
+            if (!"delivered".equals(order.getStatus())) {
+                return Result.error("只有已送达的订单才能确认收货");
+            }
+            
+            // 更新订单状态为已完成
+            order.setStatus("completed");
+            order.setCompletionTime(new Date());
+            purchaseOrderMapper.updateById(order);
+            
+            // 发送确认收货通知给订单创建者
+            try {
+                String title = "采购订单确认收货通知";
+                String content = "订单号：" + order.getOrderCode() + "\n" +
+                               "订单状态：已完成\n\n" +
+                               "您的采购订单已确认收货，订单流程已完成。";
+                String type = "业务通知";
+                
+                // 发送通知给订单创建者
+                Notice notice = new Notice();
+                notice.setTitle(title);
+                notice.setContent(content);
+                notice.setType(type);
+                notice.setUserId(order.getCreatorId());
+                notice.setRelatedId(order.getId());
+                notice.setIsRead(0);
+                
+                noticeService.createNotice(notice);
+                System.out.println("采购订单确认收货通知已发送给用户：" + order.getCreatorId());
+            } catch (Exception e) {
+                System.err.println("发送采购订单确认收货通知失败：" + e.getMessage());
+                e.printStackTrace();
+                // 不影响确认收货流程
+            }
+            
+            return Result.success(null);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("确认收货失败: " + e.getMessage());
+        }
     }
 }

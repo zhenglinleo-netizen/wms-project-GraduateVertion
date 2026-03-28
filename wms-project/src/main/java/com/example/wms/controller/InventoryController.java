@@ -1,5 +1,6 @@
 package com.example.wms.controller;
 
+import com.example.wms.annotation.RequireRoles;
 import com.example.wms.common.Result;
 import com.example.wms.entity.Inventory;
 import com.example.wms.service.InventoryService;
@@ -10,6 +11,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/inventory")
+@RequireRoles({"admin", "salesman"})
 public class InventoryController {
 
     @Autowired
@@ -21,12 +23,6 @@ public class InventoryController {
         return Result.success(inventories);
     }
 
-    @GetMapping("/warehouse/{warehouseId}")
-    public Result<List<Inventory>> getInventoriesByWarehouse(@PathVariable Long warehouseId) {
-        List<Inventory> inventories = inventoryService.getInventoriesByWarehouse(warehouseId);
-        return Result.success(inventories);
-    }
-
     @GetMapping("/product/{productId}")
     public Result<List<Inventory>> getInventoriesByProduct(@PathVariable Long productId) {
         List<Inventory> inventories = inventoryService.getInventoriesByProduct(productId);
@@ -34,15 +30,15 @@ public class InventoryController {
     }
 
     @GetMapping
-    public Result<Inventory> getInventory(@RequestParam Long warehouseId, @RequestParam Long productId) {
-        Inventory inventory = inventoryService.getInventory(warehouseId, productId);
+    public Result<Inventory> getInventory(@RequestParam Long productId) {
+        Inventory inventory = inventoryService.getInventory(productId);
         return Result.success(inventory);
     }
     
     @PostMapping("/update")
     public Result<String> updateInventory(@RequestBody Inventory inventory) {
-        inventoryService.updateInventory(inventory);
-        return Result.success("库存更新成功", null);
+        inventoryService.updateInventory(inventory, "API库存调整");
+        return Result.success("库存更新成功");
     }
 }
 

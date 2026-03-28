@@ -36,4 +36,9 @@ public interface RequirementItemMapper {
             @Param("requirementId") Long requirementId,
             @Param("materialId") Long materialId,
             @Param("negotiatedPrice") Double negotiatedPrice);
+
+    /**
+     * 根据辅料ID删除所有需求明细
+     */
+    int deleteByMaterialId(@Param("materialId") Long materialId);
 }

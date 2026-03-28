@@ -1,5 +1,6 @@
 package com.example.wms.controller;
 
+import com.example.wms.annotation.RequireRoles;
 import com.example.wms.common.Result;
 import com.example.wms.dto.RequirementCreateDTO;
 import com.example.wms.entity.Requirement;
@@ -12,6 +13,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/requirement")
+@RequireRoles({"admin", "salesman", "purchaser", "buyer"})
 public class RequirementController {
 
     @Autowired
@@ -51,7 +53,7 @@ public class RequirementController {
      * 从方案创建需求
      */
     @PostMapping("/from-scheme/{schemeId}")
-    public Result<Requirement> createRequirementFromScheme(@PathVariable Integer schemeId) {
+    public Result<Requirement> createRequirementFromScheme(@PathVariable Long schemeId) {
         return requirementService.createRequirementFromScheme(schemeId);
     }
 
@@ -64,31 +66,12 @@ public class RequirementController {
     }
 
     /**
-     * 审核需求
+     * 锁单操作
      */
-    @PostMapping("/audit")
-    public Result auditRequirement(@RequestBody java.util.Map<String, Object> auditData) {
-        Long auditId = Long.valueOf(auditData.get("auditId").toString());
-        String status = auditData.get("status").toString();
-        String rejectionReason = auditData.get("rejectionReason") != null ? auditData.get("rejectionReason").toString() : null;
-        
-        return requirementService.auditRequirement(auditId, status, rejectionReason);
-    }
-    
-    /**
-     * 提交需求审核
-     */
-    @PostMapping("/submit/{id}")
-    public Result submitRequirementForAudit(@PathVariable Long id) {
-        return requirementService.submitRequirementForAudit(id);
-    }
-    
-    /**
-     * 确定需求的货期和货款
-     */
-    @PostMapping("/confirm")
-    public Result confirmRequirement(@RequestBody Requirement requirement) {
-        return requirementService.confirmRequirement(requirement);
+    @PostMapping("/lock/{id}")
+    public Result lockRequirement(@PathVariable Long id, @RequestBody java.util.Map<String, Long> request) {
+        Long addressId = request.get("addressId");
+        return requirementService.lockRequirement(id, addressId);
     }
     
     /**

@@ -8,7 +8,6 @@ public class PurchaseOrder {
     private Long id;
     private String orderCode;
     private Long requirementId;
-    private Long supplierId;
     private BigDecimal totalAmount;
     private Date orderDate;
     private Date deliveryDate;
@@ -18,9 +17,18 @@ public class PurchaseOrder {
     private Date createTime;
     private Date updateTime;
     
+    // 支付相关字段
+    private String paymentStatus;
+    private String paymentMethod;
+    private Date paymentTime;
+    private String transactionId;
+    
     private String creatorName;
-    private String supplierName;
     private String requirementCode;
+    private Long salesmanId;
+    private String salesmanName;
+    private String buyerCompany;
+
     private List<PurchaseOrderItem> items;
     
     public Long getId() {
@@ -45,14 +53,6 @@ public class PurchaseOrder {
     
     public void setRequirementId(Long requirementId) {
         this.requirementId = requirementId;
-    }
-    
-    public Long getSupplierId() {
-        return supplierId;
-    }
-    
-    public void setSupplierId(Long supplierId) {
-        this.supplierId = supplierId;
     }
     
     public BigDecimal getTotalAmount() {
@@ -127,21 +127,39 @@ public class PurchaseOrder {
         this.creatorName = creatorName;
     }
     
-    public String getSupplierName() {
-        return supplierName;
-    }
-    
-    public void setSupplierName(String supplierName) {
-        this.supplierName = supplierName;
-    }
-    
     public String getRequirementCode() {
         return requirementCode;
     }
-    
+
     public void setRequirementCode(String requirementCode) {
         this.requirementCode = requirementCode;
     }
+
+    public Long getSalesmanId() {
+        return salesmanId;
+    }
+
+    public void setSalesmanId(Long salesmanId) {
+        this.salesmanId = salesmanId;
+    }
+
+    public String getSalesmanName() {
+        return salesmanName;
+    }
+
+    public void setSalesmanName(String salesmanName) {
+        this.salesmanName = salesmanName;
+    }
+
+    public String getBuyerCompany() {
+        return buyerCompany;
+    }
+
+    public void setBuyerCompany(String buyerCompany) {
+        this.buyerCompany = buyerCompany;
+    }
+    
+
     
     public List<PurchaseOrderItem> getItems() {
         return items;
@@ -149,5 +167,118 @@ public class PurchaseOrder {
     
     public void setItems(List<PurchaseOrderItem> items) {
         this.items = items;
+    }
+    
+    // 支付相关getter和setter
+    public String getPaymentStatus() {
+        return paymentStatus;
+    }
+    
+    public void setPaymentStatus(String paymentStatus) {
+        this.paymentStatus = paymentStatus;
+    }
+    
+    public String getPaymentMethod() {
+        return paymentMethod;
+    }
+    
+    public void setPaymentMethod(String paymentMethod) {
+        this.paymentMethod = paymentMethod;
+    }
+    
+    public Date getPaymentTime() {
+        return paymentTime;
+    }
+    
+    public void setPaymentTime(Date paymentTime) {
+        this.paymentTime = paymentTime;
+    }
+    
+    public String getTransactionId() {
+        return transactionId;
+    }
+    
+    public void setTransactionId(String transactionId) {
+        this.transactionId = transactionId;
+    }
+    
+    // 收货地址相关字段
+    private Long shippingAddressId;
+    private String consignee;
+    private String phone;
+    private String shippingAddress;
+    
+    // 回收站相关字段
+    private Integer isDeleted;
+    private Date deletedTime;
+    private Date permanentDeleteTime;
+    
+    // 完成时间
+    private Date completionTime;
+    
+    public Long getShippingAddressId() {
+        return shippingAddressId;
+    }
+    
+    public void setShippingAddressId(Long shippingAddressId) {
+        this.shippingAddressId = shippingAddressId;
+    }
+    
+    public String getConsignee() {
+        return consignee;
+    }
+    
+    public void setConsignee(String consignee) {
+        this.consignee = consignee;
+    }
+    
+    public String getPhone() {
+        return phone;
+    }
+    
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+    
+    public String getShippingAddress() {
+        return shippingAddress;
+    }
+    
+    public void setShippingAddress(String shippingAddress) {
+        this.shippingAddress = shippingAddress;
+    }
+    
+    // 回收站相关getter和setter
+    public Integer getIsDeleted() {
+        return isDeleted;
+    }
+    
+    public void setIsDeleted(Integer isDeleted) {
+        this.isDeleted = isDeleted;
+    }
+    
+    public Date getDeletedTime() {
+        return deletedTime;
+    }
+    
+    public void setDeletedTime(Date deletedTime) {
+        this.deletedTime = deletedTime;
+    }
+    
+    public Date getPermanentDeleteTime() {
+        return permanentDeleteTime;
+    }
+    
+    public void setPermanentDeleteTime(Date permanentDeleteTime) {
+        this.permanentDeleteTime = permanentDeleteTime;
+    }
+    
+    // 完成时间getter和setter
+    public Date getCompletionTime() {
+        return completionTime;
+    }
+    
+    public void setCompletionTime(Date completionTime) {
+        this.completionTime = completionTime;
     }
 }

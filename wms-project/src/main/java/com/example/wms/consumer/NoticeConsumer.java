@@ -32,6 +32,9 @@ public class NoticeConsumer {
         try {
             logger.info("收到通知消息: userId={}, title={}", notice.getUserId(), notice.getTitle());
             
+            // 保存通知到数据库
+            noticeService.createNotice(notice);
+            
             if (redisTemplate != null) {
                 String cacheKey = UNREAD_COUNT_KEY_PREFIX + notice.getUserId();
                 

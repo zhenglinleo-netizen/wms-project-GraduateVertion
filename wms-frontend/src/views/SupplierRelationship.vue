@@ -23,7 +23,7 @@
 
     <!-- 辅料卡片列表 -->
     <el-row :gutter="20" class="material-card-list">
-      <el-col :span="6" v-for="material in groupedMaterials" :key="material.id" style="margin-bottom: 20px;">
+      <el-col :span="6" v-for="material in paginatedMaterials" :key="material.id" style="margin-bottom: 20px;">
         <el-card :body-style="{ padding: '16px' }" class="material-card" shadow="hover">
           <div class="card-inner">
             <div class="image-wrapper">
@@ -68,6 +68,19 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <!-- 分页组件 -->
+    <div class="pagination-container" v-if="totalMaterials > 0">
+      <el-pagination
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :page-sizes="[16]"
+        layout="total, prev, pager, next"
+        :total="totalMaterials"
+        @size-change="handleSizeChange"
+        @current-change="handleCurrentChange"
+      />
+    </div>
 
     <!-- 供应商关系弹窗 -->
     <el-dialog v-model="relationshipDialogVisible" :title="currentMaterialName + ' - 供应商关系'" width="70%" append-to-body>
@@ -149,36 +162,9 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="辅料" prop="materialId">
-          <el-select v-model="relationshipForm.materialId" placeholder="请选择辅料">
-            <el-option
-              v-for="material in materials"
-              :key="material.id"
-              :label="material.productName"
-              :value="material.id"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="价格" prop="price">
-          <el-input-number 
-            v-model="relationshipForm.price" 
-            :min="0" 
-            :step="0.01" 
-            :precision="2"
-            style="width: 100%;"
-          />
-        </el-form-item>
         <el-form-item label="最小起订量" prop="minOrderQuantity">
           <el-input-number 
             v-model="relationshipForm.minOrderQuantity" 
-            :min="1" 
-            :step="1"
-            style="width: 100%;"
-          />
-        </el-form-item>
-        <el-form-item label="交货周期" prop="leadTime">
-          <el-input-number 
-            v-model="relationshipForm.leadTime" 
             :min="1" 
             :step="1"
             style="width: 100%;"
@@ -217,6 +203,10 @@ const searchForm = reactive({
   materialName: ''
 })
 
+// 分页相关
+const currentPage = ref(1)
+const pageSize = ref(16) // 4行 * 4列 = 16个卡片
+
 // 关系弹窗相关
 const relationshipDialogVisible = ref(false)
 const currentMaterialId = ref('')
@@ -232,17 +222,13 @@ const relationshipForm = reactive({
   id: '',
   supplierId: '',
   materialId: '',
-  price: 0,
   minOrderQuantity: 1,
-  leadTime: 7,
   qualityRating: 3,
   remark: ''
 })
 const relationshipFormRef = ref()
 const relationshipRules = {
-  supplierId: [{ required: true, message: '请选择供应商', trigger: 'blur' }],
-  materialId: [{ required: true, message: '请选择辅料', trigger: 'blur' }],
-  price: [{ required: true, message: '请输入价格', trigger: 'blur' }, { type: 'number', min: 0, message: '价格必须大于等于0', trigger: 'blur' }]
+  supplierId: [{ required: true, message: '请选择供应商', trigger: 'blur' }]
 }
 
 
@@ -256,6 +242,18 @@ const groupedMaterials = computed(() => {
     )
   }
   return result
+})
+
+// 计算属性：分页后的辅料列表
+const paginatedMaterials = computed(() => {
+  const startIndex = (currentPage.value - 1) * pageSize.value
+  const endIndex = startIndex + pageSize.value
+  return groupedMaterials.value.slice(startIndex, endIndex)
+})
+
+// 计算属性：总材料数
+const totalMaterials = computed(() => {
+  return groupedMaterials.value.length
 })
 
 // 生命周期
@@ -313,11 +311,23 @@ const loadRelationships = async () => {
 
 // 搜索和重置
 const handleSearch = () => {
+  currentPage.value = 1 // 搜索时重置到第一页
   // 搜索逻辑在computed属性中处理
 }
 
 const handleReset = () => {
   searchForm.materialName = ''
+  currentPage.value = 1 // 重置时重置到第一页
+}
+
+// 分页处理
+const handleSizeChange = (size) => {
+  pageSize.value = size
+  currentPage.value = 1 // 切换每页条数时重置到第一页
+}
+
+const handleCurrentChange = (current) => {
+  currentPage.value = current
 }
 
 // 辅助函数：获取材料名称
@@ -376,9 +386,7 @@ const handleAddRelationship = () => {
     id: '',
     supplierId: '',
     materialId: '',
-    price: 0,
     minOrderQuantity: 1,
-    leadTime: 7,
     qualityRating: 3,
     remark: ''
   })
@@ -392,9 +400,7 @@ const handleAddRelationshipToMaterial = (materialId) => {
     id: '',
     supplierId: '',
     materialId: materialId,
-    price: 0,
     minOrderQuantity: 1,
-    leadTime: 7,
     qualityRating: 3,
     remark: ''
   })
@@ -407,9 +413,7 @@ const handleEditRelationship = (row) => {
     id: row.id,
     supplierId: row.supplierId,
     materialId: row.materialId,
-    price: row.price,
     minOrderQuantity: row.minOrderQuantity,
-    leadTime: row.leadTime,
     qualityRating: row.qualityRating,
     remark: row.remark
   })
@@ -426,7 +430,6 @@ const handleSaveRelationship = async () => {
           id: relationshipForm.id,
           supplierId: relationshipForm.supplierId,
           productId: relationshipForm.materialId,
-          price: relationshipForm.price,
           status: 1 // 设置默认状态为激活
         }
         
@@ -504,8 +507,8 @@ const showMaterialRelationships = (materialId) => {
 .material-card {
   transition: all 0.3s ease;
   border-radius: 8px !important;
-  height: 200px;
-  overflow: hidden !important;
+  min-height: 150px;
+  overflow: visible !important;
 }
 
 .material-card:hover {
@@ -517,11 +520,13 @@ const showMaterialRelationships = (materialId) => {
   display: flex;
   height: 100%;
   gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
 }
 
 .image-wrapper {
   width: 80px;
-  height: 100%;
+  height: 80px;
   flex-shrink: 0;
   overflow: hidden;
   border-radius: 4px;
@@ -566,18 +571,15 @@ const showMaterialRelationships = (materialId) => {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  word-break: break-word;
 }
 
 .material-title {
   font-size: 14px;
   font-weight: 500;
   line-height: 1.3;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: #303133;
+  margin-bottom: 4px;
 }
 
 .material-meta {
@@ -600,12 +602,8 @@ const showMaterialRelationships = (materialId) => {
   font-size: 12px;
   color: #606266;
   line-height: 1.3;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-overflow: ellipsis;
   margin-top: 2px;
+  margin-bottom: 4px;
 }
 
 .material-actions {
@@ -620,10 +618,9 @@ const showMaterialRelationships = (materialId) => {
 }
 
 .supplier-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 80px;
+  white-space: normal;
+  word-break: break-word;
+  max-width: 100%;
   display: inline-block;
   vertical-align: middle;
 }
@@ -715,6 +712,14 @@ const showMaterialRelationships = (materialId) => {
 .no-relationships {
   text-align: center;
   padding: 40px 20px;
+}
+
+/* 分页样式 */
+.pagination-container {
+  display: flex;
+  justify-content: center;
+  margin-top: 30px;
+  margin-bottom: 20px;
 }
 
 /* 响应式设计 */

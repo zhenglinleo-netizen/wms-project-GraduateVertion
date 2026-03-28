@@ -5,10 +5,12 @@ import java.util.List;
 
 public interface InventoryService {
     List<Inventory> getAllInventories();
-    List<Inventory> getInventoriesByWarehouse(Long warehouseId);
+
     List<Inventory> getInventoriesByProduct(Long productId);
-    Inventory getInventory(Long warehouseId, Long productId);
-    void updateInventory(Inventory inventory);
+
+    Inventory getInventory(Long productId);
+
+    void updateInventory(Inventory inventory, String reason);
 }
 
 

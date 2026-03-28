@@ -66,6 +66,14 @@
     <select id="selectAdmins" resultMap="BaseResultMap">
         SELECT * FROM sys_user WHERE role = 'admin' AND status = 1
     </select>
+    
+    <select id="selectSalesmen" resultMap="BaseResultMap">
+        SELECT * FROM sys_user WHERE role = 'salesman' AND status = 1
+    </select>
+
+    <select id="countUsers" resultType="int">
+        SELECT COUNT(*) FROM sys_user
+    </select>
 
 </mapper>
 

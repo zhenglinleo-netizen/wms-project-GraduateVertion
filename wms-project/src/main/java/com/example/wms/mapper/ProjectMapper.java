@@ -40,4 +40,9 @@ public interface ProjectMapper {
      * 检查项目名称是否已存在
      */
     int checkProjectNameExists(@Param("projectName") String projectName, @Param("ownerId") Long ownerId, @Param("excludeId") Long excludeId);
+
+    /**
+     * 统计项目数量
+     */
+    int countProjects();
 }

@@ -24,4 +24,6 @@ public interface NoticeService {
     void sendNoticeToQueue(Notice notice);
     
     void sendNoticeToAdmins(String title, String content, String type, Long relatedId);
+    
+    void sendNoticeToSalesmen(String title, String content, String type, Long relatedId);
 }

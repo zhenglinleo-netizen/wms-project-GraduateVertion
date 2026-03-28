@@ -121,4 +121,13 @@ public class MinioServiceImpl implements MinioService {
             throw new Exception("计算文件哈希值失败: " + e.getMessage());
         }
     }
+
+    @Override
+    public boolean bucketExists(String bucketName) throws Exception {
+        try {
+            return minioClient.bucketExists(BucketExistsArgs.builder().bucket(bucketName).build());
+        } catch (MinioException e) {
+            throw new Exception("检查存储桶失败: " + e.getMessage());
+        }
+    }
 }

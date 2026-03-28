@@ -1,6 +1,7 @@
 package com.example.wms.controller;
 
 import com.example.wms.annotation.RequireAdmin;
+import com.example.wms.annotation.RequireRoles;
 import com.example.wms.common.Result;
 import com.example.wms.entity.MaterialCategory;
 import com.example.wms.mapper.MaterialCategoryMapper;
@@ -18,6 +19,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/category")
+@RequireRoles({"admin", "salesman", "purchaser", "buyer"})
 public class CategoryController {
 
     @Autowired

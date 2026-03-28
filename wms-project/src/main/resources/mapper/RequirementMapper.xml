@@ -10,8 +10,6 @@
         <result property="creatorId" column="creator_id" />
         <result property="creatorName" column="creator_name" />
         <result property="creatorRole" column="creator_role" />
-        <result property="auditorId" column="auditor_id" />
-        <result property="auditorName" column="auditor_name" />
         <result property="purpose" column="purpose" />
         <result property="deliveryDate" column="delivery_date" />
         <result property="expectedDeliveryDate" column="expected_delivery_date" />
@@ -20,13 +18,8 @@
         <result property="priority" column="priority" />
         <result property="status" column="status" />
         <result property="totalPayment" column="total_payment" />
-        <result property="confirmedTime" column="confirmed_time" />
-        <result property="confirmedBy" column="confirmed_by" />
         <result property="createTime" column="create_time" />
-        <result property="auditTime" column="audit_time" />
-        <result property="auditRemark" column="audit_remark" />
         <result property="remark" column="remark" />
-        <result property="totalAmount" column="total_amount" />
         <result property="projectName" column="project_name" />
         <result property="schemeName" column="scheme_name" />
     </resultMap>
@@ -52,7 +45,6 @@
             <if test="projectId != null">project_id = #{projectId},</if>
             <if test="schemeId != null">scheme_id = #{schemeId},</if>
             <if test="creatorId != null">creator_id = #{creatorId},</if>
-            <if test="auditorId != null">auditor_id = #{auditorId},</if>
             <if test="purpose != null">purpose = #{purpose},</if>
             <if test="priority != null">priority = #{priority},</if>
             <if test="status != null">status = #{status},</if>
@@ -60,22 +52,22 @@
             <if test="expectedDeliveryDays != null">expected_delivery_days = #{expectedDeliveryDays},</if>
             <if test="deadline != null">deadline = #{deadline},</if>
             <if test="totalPayment != null">total_payment = #{totalPayment},</if>
-            <if test="auditTime != null">audit_time = #{auditTime},</if>
-            <if test="auditRemark != null">audit_remark = #{auditRemark},</if>
             <if test="remark != null">remark = #{remark},</if>
         </set>
         WHERE id = #{id}
     </update>
 
     <select id="selectById" resultMap="RequirementResult">
-        SELECT r.*, p.project_name, s.scheme_name, 
-               u.real_name as creator_name, u.role as creator_role,
-               au.real_name as auditor_name
+        SELECT r.id, r.requirement_code, r.project_id, r.scheme_id, r.creator_id, 
+               r.purpose, r.delivery_date, r.expected_delivery_date, r.expected_delivery_days, 
+               r.deadline, r.priority, r.status, r.total_payment, 
+               r.create_time, r.remark, 
+               p.project_name, s.scheme_name, 
+               u.real_name as creator_name, u.role as creator_role
         FROM requirement r
         LEFT JOIN project p ON r.project_id = p.id
         LEFT JOIN scheme s ON r.scheme_id = s.id
         LEFT JOIN sys_user u ON r.creator_id = u.id
-        LEFT JOIN sys_user au ON r.auditor_id = au.id
         WHERE r.id = #{id}
     </select>
 
@@ -84,14 +76,16 @@
     </delete>
 
     <select id="selectRequirementList" resultMap="RequirementResult">
-        SELECT r.*, p.project_name, s.scheme_name, 
-               u.real_name as creator_name, u.role as creator_role,
-               au.real_name as auditor_name
+        SELECT r.id, r.requirement_code, r.project_id, r.scheme_id, r.creator_id, 
+               r.purpose, r.delivery_date, r.expected_delivery_date, r.expected_delivery_days, 
+               r.deadline, r.priority, r.status, r.total_payment, 
+               r.create_time, r.remark, 
+               p.project_name, s.scheme_name, 
+               u.real_name as creator_name, u.role as creator_role
         FROM requirement r
         LEFT JOIN project p ON r.project_id = p.id
         LEFT JOIN scheme s ON r.scheme_id = s.id
         LEFT JOIN sys_user u ON r.creator_id = u.id
-        LEFT JOIN sys_user au ON r.auditor_id = au.id
         WHERE 1=1
         <if test="keyword != null and keyword != ''">
             AND (r.requirement_code LIKE CONCAT('%', #{keyword}, '%') 

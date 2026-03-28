@@ -27,9 +27,11 @@ public class CacheManager {
      */
     public <T> void set(String key, T value, int expireTime) {
         try {
-            String jsonValue = objectMapper.writeValueAsString(value);
-            stringRedisTemplate.opsForValue().set(key, jsonValue, expireTime, TimeUnit.MINUTES);
-        } catch (JsonProcessingException e) {
+            if (stringRedisTemplate != null) {
+                String jsonValue = objectMapper.writeValueAsString(value);
+                stringRedisTemplate.opsForValue().set(key, jsonValue, expireTime, TimeUnit.MINUTES);
+            }
+        } catch (Exception e) {
             e.printStackTrace();
         }
     }
@@ -39,11 +41,13 @@ public class CacheManager {
      */
     public <T> T get(String key, Class<T> clazz) {
         try {
-            String jsonValue = stringRedisTemplate.opsForValue().get(key);
-            if (jsonValue != null) {
-                return objectMapper.readValue(jsonValue, clazz);
+            if (stringRedisTemplate != null) {
+                String jsonValue = stringRedisTemplate.opsForValue().get(key);
+                if (jsonValue != null) {
+                    return objectMapper.readValue(jsonValue, clazz);
+                }
             }
-        } catch (JsonProcessingException e) {
+        } catch (Exception e) {
             e.printStackTrace();
         }
         return null;
@@ -53,27 +57,52 @@ public class CacheManager {
      * 删除缓存
      */
     public void delete(String key) {
-        stringRedisTemplate.delete(key);
+        try {
+            if (stringRedisTemplate != null) {
+                stringRedisTemplate.delete(key);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
     
     /**
      * 批量删除缓存
      */
     public void deletePattern(String pattern) {
-        stringRedisTemplate.delete(stringRedisTemplate.keys(pattern));
+        try {
+            if (stringRedisTemplate != null) {
+                stringRedisTemplate.delete(stringRedisTemplate.keys(pattern));
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
     
     /**
      * 检查缓存是否存在
      */
     public boolean exists(String key) {
-        return Boolean.TRUE.equals(stringRedisTemplate.hasKey(key));
+        try {
+            if (stringRedisTemplate != null) {
+                return Boolean.TRUE.equals(stringRedisTemplate.hasKey(key));
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return false;
     }
     
     /**
      * 延长缓存过期时间
      */
     public void expire(String key, int expireTime) {
-        stringRedisTemplate.expire(key, expireTime, TimeUnit.MINUTES);
+        try {
+            if (stringRedisTemplate != null) {
+                stringRedisTemplate.expire(key, expireTime, TimeUnit.MINUTES);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 }

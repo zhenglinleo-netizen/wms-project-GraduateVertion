@@ -7,17 +7,16 @@ import java.util.List;
 @Mapper
 public interface InventoryMapper {
     Inventory selectById(Long id);
-    Inventory selectByWarehouseAndProduct(@org.apache.ibatis.annotations.Param("warehouseId") Long warehouseId, 
-                                           @org.apache.ibatis.annotations.Param("productId") Long productId);
     List<Inventory> selectAll();
-    List<Inventory> selectByWarehouseId(Long warehouseId);
     List<Inventory> selectByProductId(Long productId);
     int insert(Inventory inventory);
     int update(Inventory inventory);
-    int updateQuantity(@org.apache.ibatis.annotations.Param("warehouseId") Long warehouseId,
-                       @org.apache.ibatis.annotations.Param("productId") Long productId,
-                       @org.apache.ibatis.annotations.Param("quantity") java.math.BigDecimal quantity);
     int deleteById(Long id);
+
+    /**
+     * 根据产品ID删除所有库存记录
+     */
+    int deleteByProductId(@org.apache.ibatis.annotations.Param("productId") Long productId);
 }
 
 

@@ -8,22 +8,23 @@ import com.example.wms.entity.RequirementItem;
 import com.example.wms.entity.Scheme;
 import com.example.wms.entity.SchemeItem;
 import com.example.wms.entity.Product;
+import com.example.wms.entity.Inventory;
+import java.math.BigDecimal;
 
-import com.example.wms.entity.RequirementAudit;
 import com.example.wms.mapper.ProjectMapper;
 import com.example.wms.mapper.RequirementItemMapper;
 import com.example.wms.mapper.RequirementMapper;
 import com.example.wms.mapper.SchemeItemMapper;
 import com.example.wms.mapper.SchemeMapper;
 import com.example.wms.mapper.ProductMapper;
-
-import com.example.wms.mapper.RequirementAuditMapper;
 import com.example.wms.service.RequirementService;
 import com.example.wms.service.SchemeItemService;
+import com.example.wms.service.InventoryService;
 import com.example.wms.service.SchemeService;
 import com.example.wms.service.PurchaseOrderService;
 import com.example.wms.service.NoticeService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,10 +55,10 @@ public class RequirementServiceImpl implements RequirementService {
 
 
 
-    @Autowired
-    private RequirementAuditMapper requirementAuditMapper;
+
 
     @Autowired
+    @Lazy
     private SchemeService schemeService;
 
     @Autowired
@@ -68,6 +69,9 @@ public class RequirementServiceImpl implements RequirementService {
 
     @Autowired
     private NoticeService noticeService;
+    
+    @Autowired
+    private InventoryService inventoryService;
 
     @Override
     public Result<java.util.Map<String, Object>> getRequirementList(String keyword, String status, String priority, Long creatorId, Integer page, Integer pageSize) {
@@ -101,6 +105,20 @@ public class RequirementServiceImpl implements RequirementService {
         
         // 查询需求明细
         List<RequirementItem> items = requirementItemMapper.selectByRequirementId(id);
+        
+        // 为每个需求明细添加库存信息
+        for (RequirementItem item : items) {
+            Long materialId = item.getMaterialId();
+            
+            // 获取当前库存
+            Inventory inventory = inventoryService.getInventory(materialId);
+            if (inventory != null) {
+                item.setStock(inventory.getQuantity().doubleValue());
+            } else {
+                item.setStock(0.0);
+            }
+        }
+        
         requirement.setItems(items);
         
         // 查询项目名称和方案名称
@@ -127,9 +145,6 @@ public class RequirementServiceImpl implements RequirementService {
         resultMap.put("purpose", requirement.getPurpose());
         resultMap.put("creatorName", requirement.getCreatorName());
         resultMap.put("createTime", requirement.getCreateTime());
-        resultMap.put("auditorName", requirement.getAuditorName());
-        resultMap.put("auditTime", requirement.getAuditTime());
-        resultMap.put("auditRemark", requirement.getAuditRemark());
         resultMap.put("expectedDeliveryDays", requirement.getExpectedDeliveryDays());
         resultMap.put("expectedDeliveryDate", requirement.getExpectedDeliveryDate());
         resultMap.put("deadline", requirement.getDeadline());
@@ -176,7 +191,7 @@ public class RequirementServiceImpl implements RequirementService {
         requirement.setSchemeId(Long.valueOf(requirementCreateDTO.getSchemeId()));
         requirement.setPurpose(purpose);
         requirement.setPriority(requirementCreateDTO.getPriority());
-        requirement.setStatus("draft");
+        requirement.setStatus("pending");
         requirement.setCreatorId(currentUserId); // 使用当前登录用户ID
         requirement.setCreateTime(new Date());
         requirement.setRemark(requirementCreateDTO.getRemark());
@@ -192,12 +207,12 @@ public class RequirementServiceImpl implements RequirementService {
 
     @Override
     @Transactional
-    public Result<Requirement> createRequirementFromScheme(Integer schemeId) {
+    public Result<Requirement> createRequirementFromScheme(Long schemeId) {
         try {
             System.out.println("开始从方案创建采购需求，schemeId: " + schemeId);
             
             // 查询方案信息
-            Scheme scheme = schemeMapper.getSchemeById(Long.valueOf(schemeId));
+            Scheme scheme = schemeMapper.getSchemeById(schemeId);
             if (scheme == null) {
                 System.out.println("方案不存在，schemeId: " + schemeId);
                 return Result.error("方案不存在");
@@ -205,7 +220,7 @@ public class RequirementServiceImpl implements RequirementService {
             System.out.println("查询到方案信息: " + scheme.getSchemeName() + "，项目ID: " + scheme.getProjectId());
             
             // 查询方案明细
-            List<SchemeItem> schemeItems = schemeItemMapper.getSchemeItemListBySchemeId(Long.valueOf(schemeId));
+            List<SchemeItem> schemeItems = schemeItemMapper.getSchemeItemListBySchemeId(schemeId);
             if (schemeItems == null || schemeItems.isEmpty()) {
                 System.out.println("方案中没有辅料，schemeId: " + schemeId);
                 return Result.error("方案中没有辅料");
@@ -216,8 +231,26 @@ public class RequirementServiceImpl implements RequirementService {
         Requirement requirement = new Requirement();
         Long projectId = scheme.getProjectId();
         requirement.setProjectId(projectId);
-        requirement.setSchemeId(Long.valueOf(schemeId));
-        String purpose = "采购方案：" + scheme.getSchemeName();
+        
+        // 查询项目信息，判断业务路径
+        Project project = projectMapper.getProjectById(projectId, null);
+        String schemeType = "项目采购";
+        // 添加日志调试
+        System.out.println("方案名称: " + scheme.getSchemeName());
+        System.out.println("项目信息: " + (project != null ? "存在" : "不存在"));
+        System.out.println("项目状态: " + (project != null ? project.getStatus() : "无"));
+        // 从采购车生成的方案有固定的方案名称"快速采购"且项目状态为"已完成"
+        if (project != null && "已完成".equals(project.getStatus()) && "快速采购".equals(scheme.getSchemeName())) {
+            // 项目状态为已完成且方案名称为"快速采购"，说明是从采购车生成的方案，属于快速采购
+            schemeType = "快速采购";
+            System.out.println("判定为快速采购");
+        } else {
+            System.out.println("判定为项目采购");
+        }
+        
+        // 设置schemeId，以便前端获取方案名称
+        requirement.setSchemeId(schemeId);
+        String purpose = "采购方案：" + schemeType;
         requirement.setPurpose(purpose);
         requirement.setPriority("normal");
         requirement.setStatus("pending");
@@ -256,6 +289,8 @@ public class RequirementServiceImpl implements RequirementService {
                 requirementItem.setUnit(schemeItem.getUnit());
                 requirementItem.setPurpose(schemeItem.getPurpose());
                 requirementItem.setRemark(schemeItem.getRemark());
+                requirementItem.setExpectedDeliveryDays(product != null ? product.getExpectedDeliveryDays() : null);
+                requirementItem.setPrice(product != null && product.getPrice() != null ? product.getPrice().doubleValue() : 0.0);
                 requirementItems.add(requirementItem);
             }
             
@@ -263,6 +298,31 @@ public class RequirementServiceImpl implements RequirementService {
             if (!requirementItems.isEmpty()) {
                 int insertedCount = requirementItemMapper.batchInsert(requirementItems);
                 System.out.println("批量插入需求明细成功，期望数量: " + requirementItems.size() + ", 实际插入数量: " + insertedCount);
+                
+                // 计算预期货期（取所有明细中的最大值）和货款总额
+                int maxExpectedDeliveryDays = 0;
+                double totalPayment = 0.0;
+                
+                for (RequirementItem item : requirementItems) {
+                    // 计算最大预期货期
+                    if (item.getExpectedDeliveryDays() != null && item.getExpectedDeliveryDays() > maxExpectedDeliveryDays) {
+                        maxExpectedDeliveryDays = item.getExpectedDeliveryDays();
+                    }
+                    
+                    // 计算货款总额
+                    double itemTotal = 0.0;
+                    if (item.getPrice() != null && item.getQuantity() != null) {
+                        itemTotal = item.getPrice() * item.getQuantity();
+                    }
+                    totalPayment += itemTotal;
+                }
+                
+                // 更新需求单的预期货期和货款总额
+                requirement.setExpectedDeliveryDays(maxExpectedDeliveryDays > 0 ? maxExpectedDeliveryDays : null);
+                requirement.setTotalPayment(totalPayment > 0 ? totalPayment : null);
+                
+                // 保存更新后的需求单
+                requirementMapper.updateById(requirement);
             }
             
             return Result.success(requirement);
@@ -287,7 +347,7 @@ public class RequirementServiceImpl implements RequirementService {
     
     @Override
     @Transactional
-    public Result<Void> submitRequirementForAudit(Long id) {
+    public Result<Void> lockRequirement(Long id, Long addressId) {
         try {
             // 获取需求详情
             Requirement requirement = requirementMapper.selectById(id);
@@ -295,152 +355,75 @@ public class RequirementServiceImpl implements RequirementService {
                 return Result.error("需求不存在");
             }
             
+            // 检查需求状态是否为待锁单
+            if (!"pending".equals(requirement.getStatus())) {
+                return Result.error("只有待锁单状态的需求才能锁单");
+            }
+            
+            // 检查收货地址是否存在
+            if (addressId == null) {
+                return Result.error("请选择收货地址");
+            }
+            
             // 获取需求明细
             List<RequirementItem> requirementItems = requirementItemMapper.selectByRequirementId(id);
             if (requirementItems.isEmpty()) {
-                return Result.error("需求无明细，无法提交审核");
+                return Result.error("需求无明细，无法锁单");
             }
             
             // 计算需求总额
             double totalAmount = 0;
             for (RequirementItem item : requirementItems) {
-                totalAmount += item.getQuantity() * (item.getNegotiatedPrice() > 0 ? item.getNegotiatedPrice() : item.getPrice());
+                totalAmount += item.getQuantity() * (item.getPrice() > 0 ? item.getPrice() : 0);
             }
             
-            // 更新需求状态为待审核
+            // 检查并更新库存
+            for (RequirementItem item : requirementItems) {
+                Long materialId = item.getMaterialId();
+                double requiredQuantity = item.getQuantity();
+                BigDecimal requiredQuantityBD = BigDecimal.valueOf(requiredQuantity);
+                
+                // 获取当前库存
+                Inventory inventory = inventoryService.getInventory(materialId);
+                if (inventory == null) {
+                    return Result.error("辅料 " + item.getMaterialName() + " 无库存记录");
+                }
+                
+                // 检查库存是否足够
+                if (inventory.getQuantity().compareTo(requiredQuantityBD) < 0) {
+                    return Result.error("辅料 " + item.getMaterialName() + " 库存不足，当前库存：" + inventory.getQuantity() + "，需要：" + requiredQuantity);
+                }
+                
+                // 创建新的Inventory对象，避免修改原对象
+                Inventory newInventory = new Inventory();
+                newInventory.setProductId(materialId);
+                newInventory.setQuantity(inventory.getQuantity().subtract(requiredQuantityBD));
+                newInventory.setAlertThreshold(inventory.getAlertThreshold());
+                inventoryService.updateInventory(newInventory, "确认锁单库存减少");
+            }
+            
+            // 更新需求状态为已锁单
             Requirement updateRequirement = new Requirement();
             updateRequirement.setId(id);
-            updateRequirement.setStatus("pending");
-            requirementMapper.updateById(updateRequirement);
-            
-            // 保存需求审核记录
-            RequirementAudit audit = new RequirementAudit();
-            audit.setRequirementId(id);
-            audit.setRequirementData(objectMapper.writeValueAsString(requirementItems));
-            audit.setTotalAmount(totalAmount);
-            audit.setSubmittedBy(getCurrentUserId());
-            audit.setSubmittedAt(new Date());
-            audit.setStatus("pending");
-            requirementAuditMapper.insert(audit);
-            
-            // 发送通知给所有管理员
-            String title = "采购需求审核通知";
-            String content = "用户提交了采购需求，需求单号：" + requirement.getRequirementCode() + "，请及时审核。";
-            noticeService.sendNoticeToAdmins(title, content, "requirement_audit", id);
-            
-            return Result.success(null);
-        } catch (Exception e) {
-            e.printStackTrace();
-            return Result.error("提交审核失败: " + e.getMessage());
-        }
-    }
-
-    @Override
-    @Transactional
-    public Result<Void> auditRequirement(Long requirementId, String status, String rejectionReason) {
-        try {
-            // 获取最新的需求审核记录
-            RequirementAudit audit = requirementAuditMapper.selectLatestByRequirementId(requirementId);
-            if (audit == null) {
-                // 如果没有审核记录，直接更新需求状态
-                Requirement requirement = new Requirement();
-                requirement.setId(requirementId);
-                
-                if ("approved".equals(status)) {
-                    // 审核通过，将状态设置为"待确定"
-                    requirement.setStatus("confirming");
-                } else if ("rejected".equals(status)) {
-                    // 审核未通过，将状态设置为"已拒绝"
-                    requirement.setStatus("rejected");
-                }
-                requirement.setAuditorId(getCurrentUserId()); // 使用当前登录用户ID
-                requirement.setAuditTime(new Date());
-                requirement.setAuditRemark(rejectionReason);
-                
-                requirementMapper.updateById(requirement);
-                
-                return Result.success(null);
-            } else {
-                // 更新审核记录
-                audit.setStatus(status);
-                audit.setAuditedBy(getCurrentUserId());
-                audit.setAuditedAt(new Date());
-                audit.setRejectionReason(rejectionReason);
-                requirementAuditMapper.updateById(audit);
-                
-                // 更新需求状态
-                Requirement requirement = new Requirement();
-                requirement.setId(audit.getRequirementId());
-                
-                if ("approved".equals(status)) {
-                    // 审核通过，将状态设置为"待确定"
-                    requirement.setStatus("confirming");
-                    requirement.setTotalPayment(audit.getTotalAmount());
-                } else if ("rejected".equals(status)) {
-                    // 审核未通过，将状态设置为"已拒绝"
-                    requirement.setStatus("rejected");
-                }
-                requirement.setAuditorId(getCurrentUserId()); // 使用当前登录用户ID
-                requirement.setAuditTime(new Date());
-                requirement.setAuditRemark(rejectionReason);
-                
-                requirementMapper.updateById(requirement);
-                
-                return Result.success(null);
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-            return Result.error("需求审核失败: " + e.getMessage());
-        }
-    }
-    
-    @Override
-    @Transactional
-    public Result<Void> confirmRequirement(Requirement requirement) {
-        try {
-            // 获取需求详情
-            Requirement existingRequirement = requirementMapper.selectById(requirement.getId());
-            if (existingRequirement == null) {
-                return Result.error("需求不存在");
-            }
-            
-            // 获取需求明细
-            List<RequirementItem> requirementItems = requirementItemMapper.selectByRequirementId(requirement.getId());
-            if (requirementItems.isEmpty()) {
-                return Result.error("需求无明细，无法提交审核");
-            }
-            
-            // 计算需求总额
-            double totalAmount = 0;
-            for (RequirementItem item : requirementItems) {
-                totalAmount += item.getQuantity() * (item.getNegotiatedPrice() > 0 ? item.getNegotiatedPrice() : item.getPrice());
-            }
-            
-            // 更新需求，保存deadline、expectedDeliveryDate和expectedDeliveryDays
-            Requirement updateRequirement = new Requirement();
-            updateRequirement.setId(requirement.getId());
-            updateRequirement.setStatus("pending");
-            updateRequirement.setDeadline(requirement.getDeadline());
-            updateRequirement.setExpectedDeliveryDate(requirement.getExpectedDeliveryDate());
-            updateRequirement.setExpectedDeliveryDays(requirement.getExpectedDeliveryDays());
+            updateRequirement.setStatus("locked");
             updateRequirement.setTotalPayment(totalAmount);
-            
             requirementMapper.updateById(updateRequirement);
             
-            // 保存需求审核记录
-            RequirementAudit audit = new RequirementAudit();
-            audit.setRequirementId(requirement.getId());
-            audit.setRequirementData(objectMapper.writeValueAsString(requirementItems));
-            audit.setTotalAmount(totalAmount);
-            audit.setSubmittedBy(getCurrentUserId());
-            audit.setSubmittedAt(new Date());
-            audit.setStatus("pending");
-            requirementAuditMapper.insert(audit);
+            // 生成采购订单
+            Result<Void> orderResult = purchaseOrderService.createPurchaseOrderFromRequirement(id, addressId);
+            if (orderResult.getCode() != 200) {
+                throw new RuntimeException("生成采购订单失败: " + orderResult.getMessage());
+            }
+            
+            // 发送通知给相关人员
+            String title = "采购需求锁单通知";
+            String content = "需求单号：" + requirement.getRequirementCode() + " 已成功锁单，即将生成采购订单。";
+            noticeService.sendNoticeToAdmins(title, content, "requirement_lock", id);
             
             return Result.success(null);
         } catch (Exception e) {
             e.printStackTrace();
-            return Result.error("提交审核失败: " + e.getMessage());
+            return Result.error("锁单失败: " + e.getMessage());
         }
     }
     

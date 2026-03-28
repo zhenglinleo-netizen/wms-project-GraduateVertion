@@ -16,4 +16,6 @@ public interface UserMapper {
     int deleteById(Long id);
     int countAdmins();
     List<User> selectAdmins();
+    List<User> selectSalesmen();
+    int countUsers();
 }

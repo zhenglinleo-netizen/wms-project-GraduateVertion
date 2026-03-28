@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.wms.mapper.LogisticsRecordMapper">
+    
+    <resultMap id="BaseResultMap" type="com.example.wms.entity.LogisticsRecord">
+        <id column="id" property="id"/>
+        <result column="order_id" property="orderId"/>
+        <result column="order_code" property="orderCode"/>
+        <result column="logistics_company" property="logisticsCompany"/>
+        <result column="tracking_number" property="trackingNumber"/>
+        <result column="status" property="status"/>
+        <result column="description" property="description"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+    
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT * FROM logistics_record WHERE id = #{id}
+    </select>
+    
+    <select id="selectByOrderId" resultMap="BaseResultMap">
+        SELECT * FROM logistics_record WHERE order_id = #{orderId} ORDER BY create_time DESC
+    </select>
+    
+    <insert id="insert" parameterType="com.example.wms.entity.LogisticsRecord" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO logistics_record (order_id, order_code, logistics_company, tracking_number, status, description, create_time)
+        VALUES (#{orderId}, #{orderCode}, #{logisticsCompany}, #{trackingNumber}, #{status}, #{description}, #{createTime})
+    </insert>
+    
+    <update id="updateById" parameterType="com.example.wms.entity.LogisticsRecord">
+        UPDATE logistics_record
+        <set>
+            <if test="orderId != null">order_id = #{orderId},</if>
+            <if test="orderCode != null">order_code = #{orderCode},</if>
+            <if test="logisticsCompany != null">logistics_company = #{logisticsCompany},</if>
+            <if test="trackingNumber != null">tracking_number = #{trackingNumber},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="description != null">description = #{description},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+    
+    <delete id="deleteById">
+        DELETE FROM logistics_record WHERE id = #{id}
+    </delete>
+    
+</mapper>

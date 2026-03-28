@@ -13,7 +13,7 @@ public class Inventory {
     private Long warehouseId;
     private Long productId;
     private BigDecimal quantity;
-    private BigDecimal avgPrice;
+    private BigDecimal alertThreshold;
     private LocalDateTime updateTime;
     
     // 关联信息

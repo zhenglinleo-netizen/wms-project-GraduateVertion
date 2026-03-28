@@ -27,7 +27,7 @@ public class RegisterDTO {
     private String company;
     
     @NotBlank(message = "角色不能为空")
-    private String role; // designer-设计师, buyer-采购员
+    private String role; // buyer-采购员
 }
 
 

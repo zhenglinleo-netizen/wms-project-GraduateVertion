@@ -102,4 +102,17 @@ public class NoticeController {
             return Result.error("删除失败: " + e.getMessage());
         }
     }
+    
+    @PostMapping("/send-to-admins-and-salesmen")
+    public Result<String> sendNoticeToAdminsAndSalesmen(@RequestParam String title, @RequestParam String content, @RequestParam String type, @RequestParam Long relatedId) {
+        try {
+            // 发送通知给管理员
+            noticeService.sendNoticeToAdmins(title, content, type, relatedId);
+            // 发送通知给业务员
+            noticeService.sendNoticeToSalesmen(title, content, type, relatedId);
+            return Result.success("通知发送成功", null);
+        } catch (Exception e) {
+            return Result.error("通知发送失败: " + e.getMessage());
+        }
+    }
 }

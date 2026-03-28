@@ -53,39 +53,89 @@ export function deletePurchaseOrder(id) {
   })
 }
 
-export function getUrgeListByOrderId(orderId) {
+// 回收站相关API
+export function getRecycledPurchaseOrders(params) {
   return request({
-    url: `/purchase-urge/list/${orderId}`,
-    method: 'get'
+    url: '/purchase-order/recycle/list',
+    method: 'get',
+    params
   })
 }
 
-export function getPendingUrgesByOrderId(orderId) {
+export function restorePurchaseOrder(id) {
   return request({
-    url: `/purchase-urge/pending/${orderId}`,
-    method: 'get'
+    url: `/purchase-order/recycle/restore/${id}`,
+    method: 'put'
   })
 }
 
-export function createUrge(orderId, urgeContent) {
+export function extendDeleteTime(id) {
   return request({
-    url: '/purchase-urge/create',
-    method: 'post',
-    data: { orderId, urgeContent }
+    url: `/purchase-order/recycle/extend/${id}`,
+    method: 'put'
   })
 }
 
-export function respondToUrge(urgeId, responseContent) {
+export function permanentDeletePurchaseOrder(id) {
   return request({
-    url: `/purchase-urge/respond/${urgeId}`,
-    method: 'post',
-    data: { responseContent }
-  })
-}
-
-export function deleteUrge(id) {
-  return request({
-    url: `/purchase-urge/delete/${id}`,
+    url: `/purchase-order/recycle/delete/${id}`,
     method: 'delete'
+  })
+}
+
+
+
+// 支付相关API
+export function processPayment(orderId, paymentMethod, remark) {
+  return request({
+    url: `/purchase-order/payment/${orderId}`,
+    method: 'post',
+    data: { paymentMethod, remark }
+  })
+}
+
+export function getPaymentRecords(orderId) {
+  return request({
+    url: `/purchase-order/payment/records/${orderId}`,
+    method: 'get'
+  })
+}
+
+// 物流相关API
+export function updateLogisticsStatus(orderId, logisticsStatus, logisticsCompany, trackingNumber, description) {
+  return request({
+    url: `/purchase-order/logistics/${orderId}`,
+    method: 'put',
+    data: { logisticsStatus, logisticsCompany, trackingNumber, description }
+  })
+}
+
+export function getLogisticsRecords(orderId) {
+  return request({
+    url: `/purchase-order/logistics/records/${orderId}`,
+    method: 'get'
+  })
+}
+
+// 辅料成交数量统计API
+export function getMaterialPurchaseQuantity(materialId) {
+  return request({
+    url: `/purchase-order/statistics/material/${materialId}`,
+    method: 'get'
+  })
+}
+
+export function getAllMaterialsPurchaseQuantity() {
+  return request({
+    url: '/purchase-order/statistics/materials',
+    method: 'get'
+  })
+}
+
+// 确认收货API
+export function confirmReceipt(orderId) {
+  return request({
+    url: `/purchase-order/receipt/${orderId}`,
+    method: 'put'
   })
 }

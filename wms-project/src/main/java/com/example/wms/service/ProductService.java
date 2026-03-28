@@ -14,6 +14,7 @@ public interface ProductService {
     int deleteProduct(Long id);
     int restoreProduct(Long id);
     int permanentlyDeleteProduct(Long id);
+    int batchDeleteProducts(List<Long> ids);
 }
 
 

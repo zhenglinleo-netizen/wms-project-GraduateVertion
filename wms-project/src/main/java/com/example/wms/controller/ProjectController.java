@@ -1,5 +1,6 @@
 package com.example.wms.controller;
 
+import com.example.wms.annotation.RequireRoles;
 import com.example.wms.common.Result;
 import com.example.wms.entity.Project;
 import com.example.wms.service.ProjectService;
@@ -15,6 +16,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/project")
+@RequireRoles({"admin", "purchaser", "salesman", "buyer"})
 public class ProjectController {
 
     @Autowired

@@ -1,6 +1,6 @@
 package com.example.wms.controller;
 
-import com.example.wms.annotation.RequireAdmin;
+import com.example.wms.annotation.RequireRoles;
 import com.example.wms.common.Result;
 import com.example.wms.entity.Supplier;
 import com.example.wms.service.SupplierService;
@@ -28,7 +28,7 @@ public class SupplierController {
      * 获取供应商详情
      */
     @GetMapping("/{id}")
-    @RequireAdmin
+    @RequireRoles({"admin", "salesman"})
     public Result<Supplier> getSupplierById(@PathVariable Long id) {
         return supplierService.getSupplierById(id);
     }
@@ -37,7 +37,7 @@ public class SupplierController {
      * 创建供应商
      */
     @PostMapping
-    @RequireAdmin
+    @RequireRoles({"admin", "salesman"})
     public Result<Supplier> createSupplier(@RequestBody Supplier supplier) {
         return supplierService.createSupplier(supplier);
     }
@@ -46,7 +46,7 @@ public class SupplierController {
      * 更新供应商
      */
     @PutMapping
-    @RequireAdmin
+    @RequireRoles({"admin", "salesman"})
     public Result<Supplier> updateSupplier(@RequestBody Supplier supplier) {
         return supplierService.updateSupplier(supplier);
     }
@@ -55,7 +55,7 @@ public class SupplierController {
      * 删除供应商
      */
     @DeleteMapping("/{id}")
-    @RequireAdmin
+    @RequireRoles({"admin", "salesman"})
     public Result<Void> deleteSupplier(@PathVariable Long id) {
         return supplierService.deleteSupplier(id);
     }

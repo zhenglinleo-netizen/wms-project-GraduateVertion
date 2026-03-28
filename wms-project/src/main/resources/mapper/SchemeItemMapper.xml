@@ -14,12 +14,12 @@
     </resultMap>
 
     <resultMap id="SchemeItemWithProductResultMap" type="com.example.wms.entity.SchemeItem" extends="BaseResultMap">
-        <result column="material_name" property="productName"/>
-        <result column="material_code" property="productCode"/>
-        <result column="category_id" property="category"/>
+        <result column="productName" property="productName"/>
+        <result column="productCode" property="productCode"/>
+        <result column="category" property="category"/>
         <result column="specification" property="specification"/>
         <result column="price" property="price"/>
-        <result column="image_url" property="image"/>
+        <result column="image" property="image"/>
     </resultMap>
 
     <select id="getSchemeItemListBySchemeId" resultMap="SchemeItemWithProductResultMap">
@@ -32,14 +32,15 @@
           si.purpose,
           si.remark,
           si.sort_order,
-          m.material_name,
-          m.material_code,
-          m.category_id,
+          m.material_name as productName,
+          m.material_code as productCode,
+          mc.category_name as category,
           m.specification,
           m.price,
-          m.image_url
+          m.image_url as image
         FROM scheme_item si
         LEFT JOIN material m ON si.material_id = m.id
+        LEFT JOIN material_category mc ON m.category_id = mc.id
         WHERE si.scheme_id = #{schemeId}
         ORDER BY si.sort_order ASC, si.id ASC
     </select>
@@ -68,18 +69,19 @@
           si.purpose,
           si.remark,
           si.sort_order,
-          m.material_name,
-          m.material_code,
-          m.category_id,
+          m.material_name as productName,
+          m.material_code as productCode,
+          mc.category_name as category,
           m.specification,
           m.price,
-          m.image_url
+          m.image_url as image
         FROM scheme_item si
         LEFT JOIN material m ON si.material_id = m.id
+        LEFT JOIN material_category mc ON m.category_id = mc.id
         WHERE si.scheme_id = #{schemeId} AND si.material_id = #{materialId}
     </select>
 
-    <insert id="addSchemeItem" parameterType="com.example.wms.entity.SchemeItem">
+    <insert id="addSchemeItem" parameterType="com.example.wms.entity.SchemeItem" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO scheme_item (
           scheme_id,
           material_id,

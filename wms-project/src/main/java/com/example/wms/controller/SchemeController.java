@@ -1,5 +1,6 @@
 package com.example.wms.controller;
 
+import com.example.wms.annotation.RequireRoles;
 import com.example.wms.common.Result;
 import com.example.wms.entity.Scheme;
 import com.example.wms.service.SchemeService;
@@ -15,6 +16,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/scheme")
+@RequireRoles({"admin", "purchaser", "buyer"})
 public class SchemeController {
 
     @Autowired
@@ -115,5 +117,18 @@ public class SchemeController {
         }
         int result = schemeService.deleteScheme(id);
         return Result.success("删除方案成功", result);
+    }
+
+    /**
+     * 从方案生成需求单
+     */
+    @PostMapping("/generateRequirement/{id}")
+    public Result generateRequirementFromScheme(@PathVariable Long id, HttpServletRequest request) {
+        // 从请求属性中获取当前登录用户ID
+        Long userId = (Long) request.getAttribute("userId");
+        if (userId == null) {
+            return Result.error(401, "未登录或登录已过期");
+        }
+        return schemeService.generateRequirementFromScheme(id);
     }
 }

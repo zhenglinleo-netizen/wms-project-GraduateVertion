@@ -28,4 +28,9 @@ public interface MinioService {
      * 从MinIO获取文件
      */
     byte[] getFile(String filename) throws Exception;
+
+    /**
+     * 检查存储桶是否存在
+     */
+    boolean bucketExists(String bucketName) throws Exception;
 }

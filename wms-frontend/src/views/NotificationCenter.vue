@@ -155,6 +155,7 @@
       v-model="detailDialogVisible"
       :title="currentNotice?.title || '通知详情'"
       width="600px"
+      append-to-body
     >
       <div v-if="currentNotice" class="notice-detail">
         <div class="detail-header">
@@ -164,7 +165,7 @@
           <span class="detail-time">{{ formatTime(currentNotice.createTime) }}</span>
         </div>
         <div class="detail-content">
-          {{ currentNotice.content }}
+          <div v-html="formatNoticeContent(currentNotice.content)"></div>
         </div>
         <div class="detail-footer" v-if="currentNotice.isRead === 0">
           <el-button type="primary" @click="markAsRead(currentNotice.id)">
@@ -181,9 +182,11 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getNoticeList, markAsRead as markAsReadApi, markAllAsRead as markAllAsReadApi, deleteNotice as deleteNoticeApi } from '@/api/notice'
 import { useUserStore } from '@/stores/user'
+import { useRouter } from 'vue-router'
 
 const userStore = useUserStore()
 const userId = computed(() => userStore.user?.id || 0)
+const router = useRouter()
 
 // 通知数据
 const notices = ref([])
@@ -395,7 +398,8 @@ const getTypeLabel = (type) => {
     logistics: '物流',
     activity: '活动',
     expiry: '过期',
-    system: '系统'
+    system: '系统',
+    warning: '预警'
   }
   return typeMap[type] || type
 }
@@ -405,7 +409,8 @@ const getTypeTagType = (type) => {
     logistics: 'success',
     activity: 'warning',
     expiry: 'danger',
-    system: 'info'
+    system: 'info',
+    warning: 'warning'
   }
   return typeMap[type] || 'info'
 }
@@ -432,6 +437,20 @@ const formatTime = (time) => {
   } else {
     return date.toLocaleDateString()
   }
+}
+
+// 格式化通知内容，为辅料名称添加链接
+const formatNoticeContent = (content) => {
+  if (!content) return ''
+  
+  // 匹配辅料名称的正则表达式
+  // 辅料名称格式：名称--材质--颜色，如 "固定扣--牛皮革--深棕色"
+  const materialRegex = /([^：]+?)：当前库存/g
+  
+  return content.replace(materialRegex, (match, materialName) => {
+    // 为辅料名称添加链接
+    return `<a href="javascript:void(0)" style="color: #409eff; text-decoration: underline;" onclick="window.location.href='/material-management'">${materialName}</a>：当前库存`
+  })
 }
 
 // 页面加载时获取通知

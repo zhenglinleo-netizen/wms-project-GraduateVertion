@@ -29,4 +29,17 @@ public interface PurchaseOrderMapper {
     int deleteById(Long id);
     
     int updateStatus(@Param("id") Long id, @Param("status") String status);
+    
+    // 回收站相关方法
+    List<PurchaseOrder> selectRecycledList(@Param("keyword") String keyword,
+                                          @Param("offset") Integer offset, 
+                                          @Param("pageSize") Integer pageSize);
+    
+    int selectRecycledCount(@Param("keyword") String keyword);
+    
+    int restoreById(Long id);
+    
+    int extendDeleteTime(Long id);
+    
+    int permanentDeleteById(Long id);
 }

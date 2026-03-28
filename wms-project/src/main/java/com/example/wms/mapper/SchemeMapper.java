@@ -50,4 +50,9 @@ public interface SchemeMapper {
      * 根据项目ID删除所有方案
      */
     int deleteSchemesByProjectId(@Param("projectId") Long projectId);
+    
+    /**
+     * 检查项目是否已有提交的方案
+     */
+    int checkSubmittedSchemeExists(@Param("projectId") Long projectId);
 }

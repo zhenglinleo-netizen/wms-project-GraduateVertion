@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
   `phone` VARCHAR(20) DEFAULT NULL COMMENT '手机号',
   `email` VARCHAR(100) DEFAULT NULL COMMENT '邮箱',
   `company` VARCHAR(100) DEFAULT NULL COMMENT '所属公司',
-  `role` VARCHAR(20) DEFAULT 'designer' COMMENT '角色：admin-管理员，designer-设计师，buyer-采购员',
+  `role` VARCHAR(20) DEFAULT 'buyer' COMMENT '角色：admin-管理员，buyer-采购员',
   `status` TINYINT DEFAULT 0 COMMENT '状态：0-待审核，1-启用，2-禁用',
   `avatar` VARCHAR(200) DEFAULT NULL COMMENT '头像',
   `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS `material` (
   `price` DECIMAL(10,2) DEFAULT 0.00 COMMENT '参考价格',
   `supplier_id` BIGINT DEFAULT NULL COMMENT '主要供应商ID',
   `expected_delivery_days` INT DEFAULT 0 COMMENT '预计货期（天）',
-  `min_stock` DECIMAL(10,2) DEFAULT 0.00 COMMENT '最低库存',
+  `min_stock` INT DEFAULT 0 COMMENT '最低库存',
   `status` TINYINT DEFAULT 2 COMMENT '状态：0-下架，1-上架，2-待审核',
   `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -196,13 +196,22 @@ CREATE TABLE IF NOT EXISTS `purchase_order` (
   `delivery_date` DATE DEFAULT NULL COMMENT '交货日期',
   `status` VARCHAR(20) DEFAULT 'pending' COMMENT '状态：pending-待处理，processing-采购中，completed-已完成，cancelled-已取消',
   `creator_id` BIGINT NOT NULL COMMENT '创建人ID',
+  `shipping_address_id` BIGINT DEFAULT NULL COMMENT '收货地址ID',
+  `consignee` VARCHAR(50) DEFAULT NULL COMMENT '收货人',
+  `phone` VARCHAR(20) DEFAULT NULL COMMENT '联系电话',
+  `shipping_address` VARCHAR(200) DEFAULT NULL COMMENT '收货地址',
+  `payment_status` VARCHAR(20) DEFAULT 'unpaid' COMMENT '支付状态：unpaid-未支付，paid-已支付，failed-支付失败',
+  `payment_method` VARCHAR(20) DEFAULT NULL COMMENT '支付方式：alipay-支付宝，wechat-微信支付，bank-银行转账',
+  `payment_time` DATETIME DEFAULT NULL COMMENT '支付时间',
   `remark` VARCHAR(500) DEFAULT NULL COMMENT '备注',
+  `salesman_id` BIGINT DEFAULT NULL COMMENT '业务员ID',
   `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_code` (`order_code`),
   KEY `idx_supplier_id` (`supplier_id`),
-  KEY `idx_status` (`status`)
+  KEY `idx_status` (`status`),
+  KEY `idx_payment_status` (`payment_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='采购订单表';
 
 -- 订单明细表

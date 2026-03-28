@@ -1,10 +1,15 @@
 package com.example.wms.service.impl;
 
+import com.example.wms.entity.Notice;
 import com.example.wms.entity.Scheme;
 import com.example.wms.mapper.SchemeMapper;
+import com.example.wms.service.NoticeService;
+import com.example.wms.service.ProjectService;
 import com.example.wms.service.SchemeService;
 import com.example.wms.service.SchemeItemService;
+import com.example.wms.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -21,6 +26,19 @@ public class SchemeServiceImpl implements SchemeService {
     
     @Autowired
     private SchemeItemService schemeItemService;
+    
+    @Autowired
+    @Lazy
+    private ProjectService projectService;
+    
+    @Autowired
+    private UserService userService;
+    
+    @Autowired
+    private NoticeService noticeService;
+    
+    @Autowired
+    private com.example.wms.service.RequirementService requirementService;
 
     @Override
     public List<Scheme> getSchemeListByProjectId(Long projectId) {
@@ -39,6 +57,10 @@ public class SchemeServiceImpl implements SchemeService {
 
     @Override
     public int addScheme(Scheme scheme) {
+        // 检查项目是否已有提交的方案
+        if (scheme.getProjectId() != null && checkSubmittedSchemeExists(scheme.getProjectId())) {
+            throw new IllegalArgumentException("该项目已有提交的设计方案，无法添加新方案");
+        }
         // 生成唯一的方案编码
         if (scheme.getSchemeCode() == null || scheme.getSchemeCode().isEmpty()) {
             String timestamp = String.valueOf(System.currentTimeMillis());
@@ -58,6 +80,11 @@ public class SchemeServiceImpl implements SchemeService {
         }
         return schemeMapper.addScheme(scheme);
     }
+    
+    @Override
+    public boolean checkSubmittedSchemeExists(Long projectId) {
+        return schemeMapper.checkSubmittedSchemeExists(projectId) > 0;
+    }
 
     @Override
     public int updateScheme(Scheme scheme) {
@@ -65,6 +92,51 @@ public class SchemeServiceImpl implements SchemeService {
         if (scheme.getId() == null) {
             throw new IllegalArgumentException("方案ID不能为空");
         }
+        
+        // 获取原方案状态
+        Scheme oldScheme = schemeMapper.getSchemeById(scheme.getId());
+        String oldStatus = oldScheme.getStatus();
+        String newStatus = scheme.getStatus();
+        Long projectId = oldScheme.getProjectId();
+        
+        // 当方案状态从非"已提交"变为"已提交"时，检查并更新项目状态
+        if (!"已提交".equals(oldStatus) && "已提交".equals(newStatus) && projectId != null) {
+            // 检查项目是否已有其他提交的方案
+            if (!checkSubmittedSchemeExists(projectId)) {
+                // 更新项目状态为"进行中"
+                com.example.wms.entity.Project project = new com.example.wms.entity.Project();
+                project.setId(projectId);
+                project.setStatus("进行中");
+                projectService.updateProject(project);
+            }
+            
+            // 向所有业务员发送通知
+            try {
+                // 获取所有业务员
+                List<com.example.wms.entity.User> salesmen = userService.getSalesmen();
+                
+                // 获取项目信息
+                com.example.wms.entity.Project project = projectService.getProjectById(projectId, null);
+                String projectName = project != null ? project.getProjectName() : "未知项目";
+                
+                // 为每个业务员创建通知
+                for (com.example.wms.entity.User salesman : salesmen) {
+                    Notice notice = new Notice();
+                    notice.setUserId(salesman.getId());
+                    notice.setTitle("设计方案提交通知");
+                    notice.setContent("项目【" + projectName + "】的设计方案【" + scheme.getSchemeName() + "】已提交，请及时处理。");
+                    notice.setType("business");
+                    notice.setIsRead(0);
+                    
+                    // 发送通知
+                    noticeService.sendNoticeToQueue(notice);
+                }
+            } catch (Exception e) {
+                // 记录通知发送失败的错误，但不影响方案提交
+                e.printStackTrace();
+            }
+        }
+        
         return schemeMapper.updateScheme(scheme);
     }
 
@@ -91,5 +163,11 @@ public class SchemeServiceImpl implements SchemeService {
         }
         // 最后删除所有方案
         schemeMapper.deleteSchemesByProjectId(projectId);
+    }
+
+    @Override
+    public com.example.wms.common.Result generateRequirementFromScheme(Long schemeId) {
+        // 调用RequirementService的方法从方案生成需求单
+        return requirementService.createRequirementFromScheme(schemeId);
     }
 }

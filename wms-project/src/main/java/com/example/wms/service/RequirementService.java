@@ -27,7 +27,7 @@ public interface RequirementService {
     /**
      * 从方案创建需求
      */
-    Result<Requirement> createRequirementFromScheme(Integer schemeId);
+    Result<Requirement> createRequirementFromScheme(Long schemeId);
 
     /**
      * 删除需求
@@ -35,19 +35,9 @@ public interface RequirementService {
     Result deleteRequirement(Long id);
 
     /**
-     * 提交需求审核
+     * 锁单操作
      */
-    Result submitRequirementForAudit(Long id);
-    
-    /**
-     * 审核需求
-     */
-    Result auditRequirement(Long auditId, String status, String rejectionReason);
-    
-    /**
-     * 确定需求的货期和货款
-     */
-    Result confirmRequirement(Requirement requirement);
+    Result lockRequirement(Long id, Long addressId);
     
     /**
      * 更新需求信息

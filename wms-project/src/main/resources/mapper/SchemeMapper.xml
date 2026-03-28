@@ -82,7 +82,7 @@
         WHERE s.id = #{id}
     </select>
 
-    <insert id="addScheme" parameterType="com.example.wms.entity.Scheme">
+    <insert id="addScheme" parameterType="com.example.wms.entity.Scheme" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO scheme (
           scheme_code,
           scheme_name,
@@ -135,5 +135,11 @@
         <if test="excludeId != null">
             AND id != #{excludeId}
         </if>
+    </select>
+    
+    <select id="checkSubmittedSchemeExists" resultType="int">
+        SELECT COUNT(*) FROM scheme
+        WHERE project_id = #{projectId}
+        AND status = '已提交'
     </select>
 </mapper>

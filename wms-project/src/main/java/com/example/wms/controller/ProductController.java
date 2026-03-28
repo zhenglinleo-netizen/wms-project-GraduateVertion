@@ -68,6 +68,12 @@ public class ProductController {
         productService.permanentlyDeleteProduct(id);
         return Result.success("永久删除成功", null);
     }
+
+    @DeleteMapping("/batch")
+    public Result<String> batchDeleteProducts(@RequestBody List<Long> ids) {
+        productService.batchDeleteProducts(ids);
+        return Result.success("批量删除成功", null);
+    }
 }
 
 

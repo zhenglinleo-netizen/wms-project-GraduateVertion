@@ -122,4 +122,21 @@ public class NoticeServiceImpl implements NoticeService {
             sendNoticeToQueue(notice);
         }
     }
+    
+    @Override
+    public void sendNoticeToSalesmen(String title, String content, String type, Long relatedId) {
+        List<User> salesmen = userService.getSalesmen();
+        
+        for (User salesman : salesmen) {
+            Notice notice = new Notice();
+            notice.setTitle(title);
+            notice.setContent(content);
+            notice.setType(type);
+            notice.setUserId(salesman.getId());
+            notice.setRelatedId(relatedId);
+            notice.setIsRead(0);
+            
+            sendNoticeToQueue(notice);
+        }
+    }
 }

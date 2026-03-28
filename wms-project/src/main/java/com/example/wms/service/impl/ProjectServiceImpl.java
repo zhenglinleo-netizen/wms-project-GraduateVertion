@@ -37,7 +37,8 @@ public class ProjectServiceImpl implements ProjectService {
         // 生成唯一的项目编码
         if (project.getProjectCode() == null || project.getProjectCode().isEmpty()) {
             String timestamp = String.valueOf(System.currentTimeMillis());
-            project.setProjectCode("PROJECT_" + timestamp);
+            int random = (int) (Math.random() * 1000);
+            project.setProjectCode("PROJECT_" + timestamp + "_" + random);
         }
         // 设置默认的所有者ID为1（管理员），如果未提供
         if (project.getOwnerId() == null) {

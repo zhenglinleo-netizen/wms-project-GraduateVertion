@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.wms.mapper.PaymentRecordMapper">
+    
+    <resultMap id="BaseResultMap" type="com.example.wms.entity.PaymentRecord">
+        <id column="id" property="id"/>
+        <result column="order_id" property="orderId"/>
+        <result column="order_code" property="orderCode"/>
+        <result column="amount" property="amount"/>
+        <result column="payment_method" property="paymentMethod"/>
+        <result column="payment_status" property="paymentStatus"/>
+        <result column="transaction_id" property="transactionId"/>
+        <result column="payment_time" property="paymentTime"/>
+        <result column="remark" property="remark"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+    
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT * FROM payment_record WHERE id = #{id}
+    </select>
+    
+    <select id="selectByOrderId" resultMap="BaseResultMap">
+        SELECT * FROM payment_record WHERE order_id = #{orderId} ORDER BY create_time DESC
+    </select>
+    
+    <insert id="insert" parameterType="com.example.wms.entity.PaymentRecord" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO payment_record (order_id, order_code, amount, payment_method, payment_status, transaction_id, payment_time, remark, create_time)
+        VALUES (#{orderId}, #{orderCode}, #{amount}, #{paymentMethod}, #{paymentStatus}, #{transactionId}, #{paymentTime}, #{remark}, #{createTime})
+    </insert>
+    
+    <update id="updateById" parameterType="com.example.wms.entity.PaymentRecord">
+        UPDATE payment_record
+        <set>
+            <if test="orderId != null">order_id = #{orderId},</if>
+            <if test="orderCode != null">order_code = #{orderCode},</if>
+            <if test="amount != null">amount = #{amount},</if>
+            <if test="paymentMethod != null">payment_method = #{paymentMethod},</if>
+            <if test="paymentStatus != null">payment_status = #{paymentStatus},</if>
+            <if test="transactionId != null">transaction_id = #{transactionId},</if>
+            <if test="paymentTime != null">payment_time = #{paymentTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+    
+    <delete id="deleteById">
+        DELETE FROM payment_record WHERE id = #{id}
+    </delete>
+    
+</mapper>

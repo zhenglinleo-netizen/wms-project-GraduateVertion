@@ -48,4 +48,14 @@ public interface SchemeService {
      * 根据项目ID删除所有方案
      */
     void deleteSchemesByProjectId(Long projectId);
+    
+    /**
+     * 检查项目是否已有提交的方案
+     */
+    boolean checkSubmittedSchemeExists(Long projectId);
+
+    /**
+     * 从方案生成需求单
+     */
+    com.example.wms.common.Result generateRequirementFromScheme(Long schemeId);
 }

@@ -4,14 +4,14 @@
       <template #header>
         <div class="card-header">
           <span>采购需求管理</span>
-          <el-button type="primary" :icon="Plus" @click="handleCreateRequirement" v-show="activeTab === 'requirement'">创建需求</el-button>
+          <el-button type="primary" :icon="Plus" @click="handleCreateRequirement" v-show="activeTab === 'requirement' && userStore.user?.role !== 'salesman'">创建需求</el-button>
         </div>
       </template>
 
       <!-- 标签页 -->
       <el-tabs v-model="activeTab" class="demo-tabs" @tab-click="handleTabClick">
         <!-- 需求管理标签页 -->
-        <el-tab-pane label="需求管理" name="requirement">
+        <el-tab-pane label="需求管理" name="requirement" v-if="userStore.user?.role !== 'salesman'">
           <!-- 搜索栏 -->
           <el-form :inline="true" :model="filters" class="search-form">
             <el-form-item label="关键词">
@@ -19,12 +19,8 @@
             </el-form-item>
             <el-form-item label="状态">
               <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 120px">
-                <el-option label="待审核" value="pending" />
-                <el-option label="已通过" value="approved" />
-                <el-option label="已驳回" value="rejected" />
-                <el-option label="已取消" value="cancelled" />
-                <el-option label="待确定" value="confirming" />
-                <el-option label="已确定" value="confirmed" />
+                <el-option label="待锁单" value="pending" />
+                <el-option label="已锁单" value="locked" />
               </el-select>
             </el-form-item>
             <el-form-item label="优先级">
@@ -45,7 +41,11 @@
           <el-table :data="requirementList" border style="width: 100%" v-loading="loading">
             <el-table-column prop="requirementCode" label="需求单号" min-width="180" />
             <el-table-column prop="projectName" label="所属项目" min-width="180" />
-            <el-table-column prop="schemeName" label="所属方案" min-width="180" />
+            <el-table-column label="所属方案" min-width="180">
+              <template #default="{ row }">
+                {{ row.purpose && row.purpose.includes('采购方案：快速采购') ? '快速采购' : (row.purpose && row.purpose.includes('采购方案：项目采购') ? '项目采购' : (row.schemeName || '无')) }}
+              </template>
+            </el-table-column>
             <el-table-column prop="purpose" label="用途说明" />
             <el-table-column prop="expectedDeliveryDays" label="预期货期" width="150">
               <template #default="{ row }">
@@ -77,35 +77,17 @@
                 {{ formatDateTime(row.createTime) }}
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="600" fixed="right">
+            <el-table-column label="操作" width="200" fixed="right">
               <template #default="{ row }">
                 <el-button 
-              v-if="userStore.user?.role !== 'admin'" 
-              :type="row.status === 'rejected' ? 'primary' : ''" 
+              type="primary" 
               plain 
               size="small" 
-              @click="handleSubmitForAudit(row)"
-              :disabled="row.status !== 'rejected'"
-            >提交审核</el-button>
-                <el-button 
-              v-if="userStore.user?.role !== 'admin'" 
-              type="warning" 
-              plain 
-              size="small" 
-              @click="handleEditRequirement(row)"
-              :disabled="row.status !== 'rejected'"
-            >编辑</el-button>
-                <!-- 管理员需求审核按钮 -->
-                <el-button 
-                  v-if="userStore.user?.role === 'admin'" 
-                  type="primary" 
-                  plain 
-                  size="small" 
-                  @click="handleRequirementAudit(row)"
-                  :disabled="row.status !== 'pending'"
-                >需求审核</el-button>
-                <el-button type="primary" plain size="small" @click="handleViewDetail(row)">查看详情</el-button>
-                <el-button type="danger" plain size="small" @click="handleDeleteRequirement(row)" :disabled="row.status !== 'pending'">删除</el-button>
+              @click="handleOrderDetail(row)"
+            >需求详情</el-button>
+
+
+                <el-button type="danger" plain size="small" @click="handleDeleteRequirement(row)" :disabled="userStore.user?.role !== 'admin' && row.status !== 'pending'">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -134,8 +116,8 @@
             <el-form-item label="状态">
               <el-select v-model="purchaseFilters.status" placeholder="全部状态" clearable style="width: 120px">
                 <el-option label="待处理" value="pending" />
-                <el-option label="采购中" value="purchasing" />
-                <el-option label="已完成" value="completed" />
+                <el-option label="已发货" value="shipped" />
+                <el-option label="已送达" value="delivered" />
                 <el-option label="已取消" value="cancelled" />
               </el-select>
             </el-form-item>
@@ -149,13 +131,18 @@
           <el-table :data="purchaseList" border style="width: 100%" v-loading="purchaseLoading">
             <el-table-column prop="orderCode" label="订单号" min-width="180" />
             <el-table-column prop="requirementCode" label="需求单号" min-width="180" />
-            <el-table-column prop="supplierName" label="供应商" min-width="150" />
             <el-table-column prop="totalAmount" label="订单金额" width="120">
               <template #default="{ row }">
                 {{ row.totalAmount ? '¥' + row.totalAmount.toFixed(2) : '-' }}
               </template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="100">
+            <el-table-column prop="paymentStatus" label="支付状态" width="100">
+              <template #default="{ row }">
+                <el-tag :type="getPaymentStatusType(row.paymentStatus)">{{ getPaymentStatusLabel(row.paymentStatus) }}</el-tag>
+              </template>
+            </el-table-column>
+
+            <el-table-column prop="status" label="订单状态" width="100">
               <template #default="{ row }">
                 <el-tag :type="getPurchaseStatusType(row.status)">{{ getPurchaseStatusLabel(row.status) }}</el-tag>
               </template>
@@ -165,11 +152,13 @@
                 {{ formatDateTime(row.createTime) }}
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="280" fixed="right">
+            <el-table-column label="操作" width="450" fixed="right">
               <template #default="{ row }">
                 <el-button type="primary" plain size="small" @click="handleViewPurchaseDetail(row)">查看详情</el-button>
-                <el-button v-if="userStore.user?.role !== 'admin'" type="warning" plain size="small" @click="handleUrge(row)">催促采购</el-button>
-                <el-button v-if="userStore.user?.role === 'admin'" type="success" plain size="small" @click="handleUpdatePurchaseStatus(row)">更新进度</el-button>
+                <el-button v-if="userStore.user?.role === 'salesman' && row.paymentStatus === 'paid'" type="success" plain size="small" @click="handleUpdatePurchaseStatus(row)">更新进度</el-button>
+                <el-button v-if="userStore.user?.role === 'buyer' && row.paymentStatus !== 'paid'" type="info" plain size="small" @click="handlePayment(row)">支付</el-button>
+                <el-button v-if="userStore.user?.role === 'buyer' && row.status === 'delivered'" type="primary" plain size="small" @click="handleConfirmReceipt(row)">确认收货</el-button>
+                <el-button v-if="userStore.user?.role === 'admin'" type="danger" plain size="small" @click="handleDeletePurchaseOrder(row)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -187,11 +176,67 @@
             />
           </div>
         </el-tab-pane>
+
+        <!-- 订单回收站标签页 -->
+        <el-tab-pane label="订单回收站" name="recycle" v-if="showRecycleTab">
+          <!-- 搜索栏 -->
+          <el-form :inline="true" :model="recycleFilters" class="search-form">
+            <el-form-item label="关键词">
+              <el-input v-model="recycleFilters.keyword" placeholder="订单号/需求单号" clearable />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="loadRecycleList">查询</el-button>
+              <el-button @click="resetRecycleFilters">重置</el-button>
+            </el-form-item>
+          </el-form>
+
+          <!-- 回收站订单列表 -->
+          <el-table :data="recycleList" border style="width: 100%" v-loading="recycleLoading">
+            <el-table-column prop="orderCode" label="订单号" min-width="180" />
+            <el-table-column prop="requirementCode" label="需求单号" min-width="180" />
+            <el-table-column prop="totalAmount" label="订单金额" width="120">
+              <template #default="{ row }">
+                {{ row.totalAmount ? '¥' + row.totalAmount.toFixed(2) : '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="deletedTime" label="删除时间" width="180">
+              <template #default="{ row }">
+                {{ formatDateTime(row.deletedTime) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="permanentDeleteTime" label="预计永久删除时间" width="180">
+              <template #default="{ row }">
+                {{ formatDateTime(row.permanentDeleteTime) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="350" fixed="right">
+              <template #default="{ row }">
+                <el-button type="info" plain size="small" @click="handleViewPurchaseDetail(row)">查看详情</el-button>
+                <el-button type="primary" plain size="small" @click="handleRestoreOrder(row)">恢复</el-button>
+                <el-button type="warning" plain size="small" @click="handleExtendDeleteTime(row)">延长删除时间</el-button>
+                <el-button type="danger" plain size="small" @click="handlePermanentDeleteOrder(row)">永久删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <!-- 分页 -->
+          <div class="pagination" style="margin-top: 20px; text-align: right;">
+            <el-pagination
+              v-model:current-page="recyclePagination.page"
+              v-model:page-size="recyclePagination.pageSize"
+              :page-sizes="[10, 20, 50, 100]"
+              layout="total, sizes, prev, pager, next, jumper"
+              :total="recyclePagination.total"
+              @size-change="handleRecycleSizeChange"
+              @current-change="handleRecycleCurrentChange"
+            />
+          </div>
+        </el-tab-pane>
       </el-tabs>
     </el-card>
 
     <!-- 需求详情弹窗 -->
-    <el-dialog v-model="detailVisible" title="采购需求详情" width="800px" append-to-body>
+    <el-dialog v-model="detailVisible" title="需求详情" width="1000px" append-to-body>
       <div v-if="currentRequirement" class="requirement-detail">
         <el-row :gutter="20">
           <el-col :span="24">
@@ -204,8 +249,8 @@
           </el-col>
           <el-col :span="12">
             <el-descriptions :column="1" border>
-              <el-descriptions-item label="所属项目">{{ currentRequirement.projectName }}</el-descriptions-item>
-              <el-descriptions-item label="所属方案">{{ currentRequirement.schemeName }}</el-descriptions-item>
+              <el-descriptions-item label="所属项目">{{ currentRequirement.projectName || '无' }}</el-descriptions-item>
+              <el-descriptions-item label="所属方案">{{ currentRequirement.purpose && currentRequirement.purpose.includes('采购方案：快速采购') ? '快速采购' : (currentRequirement.purpose && currentRequirement.purpose.includes('采购方案：项目采购') ? '项目采购' : (currentRequirement.schemeName || '无')) }}</el-descriptions-item>
               <el-descriptions-item label="用途说明">{{ currentRequirement.purpose }}</el-descriptions-item>
               <el-descriptions-item label="优先级">{{ getPriorityLabel(currentRequirement.priority) }}</el-descriptions-item>
             </el-descriptions>
@@ -214,12 +259,26 @@
             <el-descriptions :column="1" border>
               <el-descriptions-item label="创建人">{{ currentRequirement.creatorName }}</el-descriptions-item>
               <el-descriptions-item label="创建时间">{{ formatDateTime(currentRequirement.createTime) }}</el-descriptions-item>
-              <el-descriptions-item label="预计货期">{{ currentRequirement.expectedDeliveryDays === null || currentRequirement.expectedDeliveryDays === undefined ? '-' : currentRequirement.expectedDeliveryDays }}天</el-descriptions-item>
+              <el-descriptions-item label="预计货期">{{ currentRequirement.expectedDeliveryDays === null || currentRequirement.expectedDeliveryDays === undefined ? '-' : currentRequirement.expectedDeliveryDays + '天' }}</el-descriptions-item>
               <el-descriptions-item label="货款总额">¥{{ currentRequirement.totalPayment ? currentRequirement.totalPayment.toFixed(2) : '0.00' }}</el-descriptions-item>
-              <el-descriptions-item label="审核人" v-if="currentRequirement.auditorName">{{ currentRequirement.auditorName }}</el-descriptions-item>
-              <el-descriptions-item label="审核时间" v-if="currentRequirement.auditTime">{{ formatDateTime(currentRequirement.auditTime) }}</el-descriptions-item>
-              <el-descriptions-item label="审核意见" v-if="currentRequirement.auditRemark">{{ currentRequirement.auditRemark }}</el-descriptions-item>
             </el-descriptions>
+          </el-col>
+          <el-col :span="24">
+            <div style="margin-top: 20px;">
+              <h4>收货地址</h4>
+              <el-form :model="{ addressId: selectedAddressId }" label-width="100px">
+                <el-form-item label="选择收货地址">
+                  <el-select v-model="selectedAddressId" placeholder="请选择收货地址" style="width: 100%">
+                    <el-option
+                      v-for="address in shippingAddresses"
+                      :key="address.id"
+                      :label="address.consignee + ' ' + address.phone + ' ' + address.province + address.city + address.district + address.detailAddress"
+                      :value="address.id"
+                    />
+                  </el-select>
+                </el-form-item>
+              </el-form>
+            </div>
           </el-col>
           <el-col :span="24">
             <div style="margin-top: 20px;">
@@ -231,6 +290,11 @@
                 <el-table-column prop="price" label="单价" width="100" />
                 <el-table-column prop="quantity" label="数量" width="100" />
                 <el-table-column prop="unit" label="单位" width="80" />
+                <el-table-column label="当前库存" width="120">
+                  <template #default="{ row }">
+                    {{ row.stockQuantity || 0 }}
+                  </template>
+                </el-table-column>
                 <el-table-column prop="purpose" label="用途" />
               </el-table>
             </div>
@@ -239,6 +303,12 @@
       </div>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button 
+
+          type="primary" 
+          @click="handleLockOrder" 
+          :loading="submitting"
+        >确认锁单</el-button>
       </template>
     </el-dialog>
 
@@ -283,147 +353,11 @@
       </template>
     </el-dialog>
     
-    <!-- 提交审核弹窗 -->
-    <el-dialog v-model="confirmVisible" title="提交审核" width="600px" append-to-body>
-      <el-form :model="confirmForm" :rules="confirmRules" ref="confirmFormRef" label-width="100px">
-        <el-form-item label="预计货期（天数）" prop="expectedDeliveryDays">
-          <el-input
-            v-model="confirmForm.expectedDeliveryDays"
-            type="number"
-            placeholder="输入预计货期天数"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="截止日期" prop="deadline">
-          <el-date-picker
-            v-model="confirmForm.deadline"
-            type="date"
-            placeholder="请选择截止日期"
-            style="width: 100%"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="confirmVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmitConfirm" :loading="submitting">确定</el-button>
-      </template>
-    </el-dialog>
+
     
 
     
-    <!-- 需求审核弹窗 -->
-    <el-dialog v-model="requirementAuditVisible" title="需求审核" width="1000px" append-to-body>
-      <div v-if="currentRequirementAudit" class="audit-detail">
-        <h3>{{ currentRequirementAudit.requirementCode }}</h3>
-        <p class="audit-status">状态：<el-tag :type="getStatusType(currentRequirementAudit.status)">{{ getStatusLabel(currentRequirementAudit.status) }}</el-tag></p>
-        
-        <el-divider content-position="left">需求信息</el-divider>
-        
-        <div class="negotiation-info">
-          <el-descriptions :column="2" border>
-            <el-descriptions-item label="提交人">{{ currentRequirementAudit.creatorName || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="提交时间">{{ formatDateTime(currentRequirementAudit.createTime) }}</el-descriptions-item>
-            <el-descriptions-item label="用途说明" :span="2">{{ currentRequirementAudit.purpose || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="预计货期">{{ currentRequirementAudit.expectedDeliveryDays === null || currentRequirementAudit.expectedDeliveryDays === undefined ? '-' : currentRequirementAudit.expectedDeliveryDays }}天</el-descriptions-item>
-            <el-descriptions-item label="截止日期">{{ formatDate(currentRequirementAudit.deadline) }}</el-descriptions-item>
-            <el-descriptions-item label="货款总额" :span="2">¥{{ currentRequirementAudit.totalPayment ? currentRequirementAudit.totalPayment.toFixed(2) : '-' }}</el-descriptions-item>
-          </el-descriptions>
-        </div>
-        
-        <el-divider content-position="left">需求明细</el-divider>
-        
-        <div class="material-negotiation-list">
-          <el-card v-for="(item, index) in currentRequirementAudit.items" :key="index" class="negotiation-card">
-            <template #header>
-              <div class="card-header-content">
-                <span>{{ item.materialName }}</span>
-              </div>
-            </template>
-            <div class="negotiation-card-body">
-              <!-- 左侧图片区域 -->
-              <div class="material-image-section">
-                <el-image
-                  v-if="item.imageUrl"
-                  :src="item.imageUrl"
-                  :preview-src-list="[item.imageUrl]"
-                  fit="cover"
-                  class="material-image-thumbnail"
-                >
-                  <template #error>
-                    <div class="image-error">
-                      <el-icon><Picture /></el-icon>
-                      <div class="image-error-text">无法加载</div>
-                    </div>
-                  </template>
-                </el-image>
-                <div v-else class="image-error">
-                  <el-icon><Picture /></el-icon>
-                  <div class="image-error-text">无法加载</div>
-                </div>
-              </div>
-              
-              <!-- 右侧文字信息区域 -->
-              <div class="material-info-section">
-                <div class="info-item">
-                  <span class="label">辅料编码：</span>
-                  <span class="value">{{ item.materialCode }}</span>
-                </div>
-                <div class="info-item">
-                  <span class="label">规格：</span>
-                  <span class="value">{{ item.specification || '-' }}</span>
-                </div>
-                <div class="info-item">
-                  <span class="label">单价：</span>
-                  <span class="value">¥{{ item.price || '-' }}</span>
-                </div>
-                <div class="info-item">
-                  <span class="label">数量：</span>
-                  <span class="value">{{ item.quantity }} {{ item.unit }}</span>
-                </div>
-                <div class="info-item">
-                  <span class="label">用途：</span>
-                  <span class="value">{{ item.purpose || '-' }}</span>
-                </div>
-                <div class="info-item">
-                  <span class="label">预计货期：</span>
-                  <span class="value">{{ item.expectedDeliveryDays === null || item.expectedDeliveryDays === undefined ? '-' : item.expectedDeliveryDays }}天</span>
-                </div>
-                <div class="info-item">
-                  <span class="label">小计：</span>
-                  <span class="value">¥{{ (item.price * item.quantity).toFixed(2) }}</span>
-                </div>
-              </div>
-            </div>
-          </el-card>
-        </div>
-        
-        <el-divider content-position="left">审核操作</el-divider>
-        
-        <div class="audit-operation">
-          <el-form :model="auditForm" :rules="auditRules" ref="auditFormRef" label-width="80px">
-            <el-form-item label="审核结果" prop="status" required>
-              <el-radio-group v-model="auditForm.status" class="audit-status-radio">
-                <el-radio label="approved">通过</el-radio>
-                <el-radio label="rejected">驳回</el-radio>
-              </el-radio-group>
-            </el-form-item>
-            <el-form-item v-if="auditForm.status === 'rejected'" label="驳回原因" prop="rejectionReason" required>
-              <el-input
-                v-model="auditForm.rejectionReason"
-                type="textarea"
-                placeholder="请输入驳回原因"
-                rows="4"
-                style="width: 100%"
-              />
-            </el-form-item>
-          </el-form>
-        </div>
-      </div>
-      <template #footer>
-        <el-button @click="requirementAuditVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmitAudit()" :loading="submitting">提交审核</el-button>
-      </template>
-    </el-dialog>
+
 
     <!-- 采购订单详情弹窗 -->
     <el-dialog v-model="detailPurchaseVisible" title="采购订单详情" width="1000px" append-to-body>
@@ -440,9 +374,14 @@
           <el-col :span="12">
             <el-descriptions :column="1" border>
               <el-descriptions-item label="需求单号">{{ currentPurchase.requirementCode || '-' }}</el-descriptions-item>
-              <el-descriptions-item label="供应商">{{ currentPurchase.supplierName || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="所属公司">{{ currentPurchase.buyerCompany || currentPurchase.supplierName || '-' }}</el-descriptions-item>
               <el-descriptions-item label="订单金额">¥{{ currentPurchase.totalAmount ? currentPurchase.totalAmount.toFixed(2) : '0.00' }}</el-descriptions-item>
               <el-descriptions-item label="创建人">{{ currentPurchase.creatorName || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="支付状态">
+                <el-tag :type="getPaymentStatusType(currentPurchase.paymentStatus)">{{ getPaymentStatusLabel(currentPurchase.paymentStatus) }}</el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="支付方式">{{ currentPurchase.paymentMethod || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="支付时间">{{ currentPurchase.paymentTime ? formatDateTime(currentPurchase.paymentTime) : '-' }}</el-descriptions-item>
             </el-descriptions>
           </el-col>
           <el-col :span="12">
@@ -450,6 +389,10 @@
               <el-descriptions-item label="创建时间">{{ formatDateTime(currentPurchase.createTime) }}</el-descriptions-item>
               <el-descriptions-item label="订单日期">{{ formatDate(currentPurchase.orderDate) }}</el-descriptions-item>
               <el-descriptions-item label="交货日期">{{ formatDate(currentPurchase.deliveryDate) }}</el-descriptions-item>
+
+              <el-descriptions-item label="收货人">{{ currentPurchase.consignee || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="联系电话">{{ currentPurchase.phone || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="收货地址">{{ currentPurchase.shippingAddress || '-' }}</el-descriptions-item>
               <el-descriptions-item label="备注">{{ currentPurchase.remark || '-' }}</el-descriptions-item>
             </el-descriptions>
           </el-col>
@@ -461,7 +404,6 @@
                 <el-table-column prop="materialName" label="辅料名称" width="150" />
                 <el-table-column prop="materialCode" label="辅料编码" width="120" />
                 <el-table-column prop="specification" label="规格" width="120" />
-                <el-table-column prop="supplierName" label="供应商" min-width="120" />
                 <el-table-column prop="quantity" label="数量" width="100" />
                 <el-table-column prop="unit" label="单位" width="80" />
                 <el-table-column prop="unitPrice" label="单价" width="100">
@@ -491,35 +433,36 @@
 
           <el-col :span="24">
             <div style="margin-top: 20px;">
-              <h4>催促记录</h4>
-              <el-table :data="urgeList" border style="width: 100%" v-if="urgeList.length > 0">
-                <el-table-column prop="userName" label="催促人" width="100" />
-                <el-table-column prop="urgeContent" label="催促内容" />
-                <el-table-column prop="urgeTime" label="催促时间" width="180">
+              <h4>支付记录</h4>
+              <el-table :data="paymentRecords" border style="width: 100%" v-if="paymentRecords.length > 0">
+                <el-table-column prop="paymentMethod" label="支付方式" width="120" />
+                <el-table-column prop="amount" label="支付金额" width="120">
                   <template #default="{ row }">
-                    {{ formatDateTime(row.urgeTime) }}
+                    ¥{{ row.amount ? row.amount.toFixed(2) : '0.00' }}
                   </template>
                 </el-table-column>
-                <el-table-column prop="status" label="状态" width="100">
+                <el-table-column prop="paymentStatus" label="支付状态" width="100">
                   <template #default="{ row }">
-                    <el-tag :type="row.status === 'pending' ? 'warning' : 'success'" size="small">
-                      {{ row.status === 'pending' ? '待响应' : '已响应' }}
+                    <el-tag :type="row.paymentStatus === 'success' ? 'success' : 'danger'" size="small">
+                      {{ row.paymentStatus === 'success' ? '成功' : '失败' }}
                     </el-tag>
                   </template>
                 </el-table-column>
-                <el-table-column v-if="userStore.user?.role === 'admin'" label="响应" width="250">
+                <el-table-column prop="transactionId" label="交易号" min-width="180" />
+                <el-table-column prop="paymentTime" label="支付时间" width="180">
                   <template #default="{ row }">
-                    <div v-if="row.status === 'responded'">
-                      <div>{{ row.responseContent }}</div>
-                      <div style="font-size: 12px; color: #909399;">{{ formatDateTime(row.responseTime) }}</div>
-                    </div>
-                    <el-button v-else type="primary" size="small" @click="handleRespondUrge(row)">响应</el-button>
+                    {{ formatDateTime(row.paymentTime) }}
                   </template>
                 </el-table-column>
+                <el-table-column prop="remark" label="备注" />
               </el-table>
-              <el-empty v-else description="暂无催促记录" :image-size="60" />
+              <el-empty v-else description="暂无支付记录" :image-size="60" />
             </div>
           </el-col>
+          
+
+          
+
         </el-row>
       </div>
       <template #footer>
@@ -533,9 +476,8 @@
         <el-form-item label="采购状态" prop="status">
           <el-select v-model="purchaseStatusForm.status" placeholder="请选择采购状态" style="width: 100%">
             <el-option label="待处理" value="pending" />
-            <el-option label="采购中" value="purchasing" />
-            <el-option label="已完成" value="completed" />
-            <el-option label="已取消" value="cancelled" />
+            <el-option label="已发货" value="shipped" />
+            <el-option label="已送达" value="delivered" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -566,43 +508,7 @@
       </template>
     </el-dialog>
 
-    <!-- 采购催促弹窗 -->
-    <el-dialog v-model="urgeVisible" title="催促采购" width="500px" append-to-body>
-      <el-form :model="urgeForm" :rules="urgeRules" ref="urgeFormRef" label-width="100px">
-        <el-form-item label="催促内容" prop="urgeContent">
-          <el-input
-            v-model="urgeForm.urgeContent"
-            type="textarea"
-            placeholder="请输入催促内容"
-            rows="4"
-            style="width: 100%"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="urgeVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmitUrge" :loading="submitting">发送催促</el-button>
-      </template>
-    </el-dialog>
 
-    <!-- 响应催促弹窗 -->
-    <el-dialog v-model="respondVisible" title="响应催促" width="500px" append-to-body>
-      <el-form :model="respondForm" :rules="respondRules" ref="respondFormRef" label-width="100px">
-        <el-form-item label="响应内容" prop="responseContent">
-          <el-input
-            v-model="respondForm.responseContent"
-            type="textarea"
-            placeholder="请输入响应内容"
-            rows="4"
-            style="width: 100%"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="respondVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmitRespond" :loading="submitting">提交响应</el-button>
-      </template>
-    </el-dialog>
 
     <!-- 供应商分配弹窗 -->
     <el-dialog v-model="supplierVisible" title="分配供应商" width="600px" append-to-body>
@@ -629,16 +535,118 @@
         <el-button type="primary" @click="handleSubmitSupplier" :loading="submitting">确定分配</el-button>
       </template>
     </el-dialog>
+
+    <!-- 库存操作弹窗 -->
+    <el-dialog v-model="inventoryOperationVisible" :title="inventoryOperationForm.type === 'add' ? '增加库存' : '减少库存'" width="500px" append-to-body>
+      <el-form :model="inventoryOperationForm" :rules="inventoryOperationRules" ref="inventoryOperationFormRef" label-width="100px">
+        <el-form-item label="辅料名称">
+          <span>{{ inventoryOperationForm.materialName }}</span>
+        </el-form-item>
+        <el-form-item label="当前库存">
+          <span>{{ inventoryOperationForm.currentStock }} {{ inventoryOperationForm.unit }}</span>
+        </el-form-item>
+        <el-form-item label="操作数量" prop="quantity">
+          <el-input
+            v-model.number="inventoryOperationForm.quantity"
+            type="number"
+            placeholder="请输入操作数量"
+            min="1"
+            style="width: 100%"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="inventoryOperationVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleSubmitInventoryOperation" :loading="submitting">确定操作</el-button>
+      </template>
+    </el-dialog>
+    
+    <!-- 支付弹窗 -->
+    <el-dialog 
+      v-model="paymentVisible" 
+      title="支付订单" 
+      width="500px" 
+      append-to-body
+      :before-close="handleClosePayment"
+      custom-class="payment-dialog"
+    >
+      <div class="payment-content">
+        <div class="payment-amount-section">
+          <h3>订单金额</h3>
+          <div class="amount-display">
+            <span class="currency">¥</span>
+            <span class="amount" v-if="currentPurchase">{{ currentPurchase.totalAmount ? currentPurchase.totalAmount.toFixed(2) : '0.00' }}</span>
+          </div>
+        </div>
+        
+        <el-form :model="paymentForm" :rules="paymentRules" ref="paymentFormRef" label-width="100px">
+          <el-form-item label="支付方式" prop="paymentMethod">
+            <el-select 
+              v-model="paymentForm.paymentMethod" 
+              placeholder="请选择支付方式" 
+              style="width: 100%"
+              class="payment-select"
+            >
+              <el-option 
+                v-for="method in paymentMethods" 
+                :key="method.value" 
+                :label="method.label" 
+                :value="method.value"
+                class="payment-option"
+              >
+                <div class="payment-option-content">
+                  <span class="payment-icon" :class="method.value"></span>
+                  <span>{{ method.label }}</span>
+                </div>
+              </el-option>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="备注">
+            <el-input
+              v-model="paymentForm.remark"
+              type="textarea"
+              placeholder="请输入备注"
+              rows="3"
+              style="width: 100%"
+              class="remark-input"
+            />
+          </el-form-item>
+        </el-form>
+      </div>
+      <template #footer>
+        <el-button 
+          @click="paymentVisible = false"
+          class="cancel-button"
+        >
+          取消
+        </el-button>
+        <el-button 
+          type="primary" 
+          @click="handleSubmitPayment" 
+          :loading="submitting"
+          class="submit-button"
+        >
+          确认支付
+        </el-button>
+      </template>
+    </el-dialog>
+    
+
+    
+
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted, computed } from 'vue'
 import { Plus, Picture } from '@element-plus/icons-vue'
-import { getRequirementList, getRequirementDetail, deleteRequirement, createRequirement, createRequirementFromScheme, confirmRequirement, submitRequirementForAudit, auditRequirement } from '@/api/requirement'
+import { getRequirementList, getRequirementDetail, deleteRequirement, createRequirement, createRequirementFromScheme, lockRequirement } from '@/api/requirement'
 import { getProjectList, getSchemeListByProjectId } from '@/api/project'
-import { getPurchaseOrderList, getPurchaseOrderDetail, updatePurchaseOrderStatus, updateOrderItemStatus, updateOrderItemSupplier, getUrgeListByOrderId, createUrge, respondToUrge } from '@/api/purchaseOrder'
+import { getPurchaseOrderList, getPurchaseOrderDetail, updatePurchaseOrderStatus, updateOrderItemStatus, updateOrderItemSupplier, processPayment, getPaymentRecords, getRecycledPurchaseOrders, restorePurchaseOrder, extendDeleteTime, permanentDeletePurchaseOrder, deletePurchaseOrder, confirmReceipt } from '@/api/purchaseOrder'
 import { getSupplierList, getSuppliersByMaterialId } from '@/api/supplier'
+import { shippingAddressApi } from '@/api/shippingAddress'
+
+import { sendNotice, sendNoticeToAdminsAndSalesmen } from '@/api/notice'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 
@@ -673,6 +681,10 @@ const schemeList = ref([])
 const detailVisible = ref(false)
 const currentRequirement = ref(null)
 
+// 收货地址相关
+const shippingAddresses = ref([])
+const selectedAddressId = ref(null)
+
 // 创建需求弹窗
 const createVisible = ref(false)
 const createFormRef = ref()
@@ -690,55 +702,16 @@ const createRules = {
   priority: [{ required: true, message: '请选择优先级', trigger: 'blur' }]
 }
 
-// 确认货期弹窗
-const confirmVisible = ref(false)
-const confirmFormRef = ref()
-const confirmForm = reactive({
-  id: null,
-  expectedDeliveryDays: null,
-  deadline: null
-})
-
-const confirmRules = {
-  expectedDeliveryDays: [{ required: true, message: '请输入预计货期天数', trigger: ['blur', 'change'] },
-                        { validator: (rule, value, callback) => {
-                            if (value === null || value === undefined || value === '') {
-                              callback(new Error('请输入预计货期天数'))
-                            } else if (isNaN(value) || value <= 0) {
-                              callback(new Error('预计货期天数必须大于0'))
-                            } else {
-                              callback()
-                            }
-                          }, trigger: ['blur', 'change'] }],
-  deadline: [{ required: true, message: '请选择截止日期', trigger: 'change' }]
-}
 
 
 
-// 需求审核弹窗
-const requirementAuditVisible = ref(false)
-const currentRequirementAudit = ref(null)
 
-// 审核表单
-const auditFormRef = ref()
-const auditForm = reactive({
-  status: '',
-  rejectionReason: ''
-})
 
-const auditRules = {
-  status: [{ required: true, message: '请选择审核结果', trigger: 'change' }],
-  rejectionReason: [{ required: true, message: '请输入驳回原因', trigger: 'blur', validator: (rule, value, callback) => {
-    if (auditForm.status === 'rejected' && !value) {
-      callback(new Error('请输入驳回原因'))
-    } else {
-      callback()
-    }
-  }}]
-}
 
 // 标签页状态
-const activeTab = ref('requirement')
+const activeTab = ref(userStore.user?.role === 'salesman' ? 'purchase' : 'requirement')
+// 回收站标签
+const showRecycleTab = ref(userStore.user?.role === 'admin')
 
 // 采购订单相关
 const purchaseList = ref([])
@@ -755,9 +728,24 @@ const purchasePagination = reactive({
   total: 0
 })
 
+// 回收站相关
+const recycleList = ref([])
+const recycleLoading = ref(false)
+
+const recycleFilters = reactive({
+  keyword: ''
+})
+
+const recyclePagination = reactive({
+  page: 1,
+  pageSize: 10,
+  total: 0
+})
+
 const detailPurchaseVisible = ref(false)
 const currentPurchase = ref(null)
-const urgeList = ref([])
+const paymentRecords = ref([])
+
 
 const purchaseStatusVisible = ref(false)
 const purchaseStatusFormRef = ref()
@@ -776,25 +764,7 @@ const purchaseItemStatusForm = reactive({
   status: ''
 })
 
-const urgeVisible = ref(false)
-const urgeFormRef = ref()
-const urgeForm = reactive({
-  orderId: null,
-  urgeContent: ''
-})
-const urgeRules = {
-  urgeContent: [{ required: true, message: '请输入催促内容', trigger: 'blur' }]
-}
 
-const respondVisible = ref(false)
-const respondFormRef = ref()
-const respondForm = reactive({
-  urgeId: null,
-  responseContent: ''
-})
-const respondRules = {
-  responseContent: [{ required: true, message: '请输入响应内容', trigger: 'blur' }]
-}
 
 const supplierVisible = ref(false)
 const supplierFormRef = ref()
@@ -809,78 +779,95 @@ const supplierRules = {
   supplierId: [{ required: true, message: '请选择供应商', trigger: 'change' }]
 }
 
+// 支付相关
+const paymentVisible = ref(false)
+const paymentFormRef = ref()
+const paymentForm = reactive({
+  orderId: null,
+  paymentMethod: '',
+  remark: ''
+})
+const paymentRules = {
+  paymentMethod: [{ required: true, message: '请选择支付方式', trigger: 'change' }]
+}
+
+// 支付方式数据
+const paymentMethods = [
+  { label: '支付宝', value: 'alipay' },
+  { label: '微信支付', value: 'wechat' },
+  { label: '银行转账', value: 'bank' }
+]
+
+// 处理支付弹窗关闭
+const handleClosePayment = (done) => {
+  // 可以在这里添加关闭动画效果
+  setTimeout(() => {
+    done()
+  }, 300)
+}
 
 
-// 处理需求审核
-const handleRequirementAudit = async (row) => {
-  try {
-    // 获取需求审核详情
-    const res = await getRequirementDetail(row.id)
-    if (res.code === 200) {
-      // 深拷贝，避免直接修改原始数据
-      currentRequirementAudit.value = JSON.parse(JSON.stringify(res.data))
-      
-      // 计算预计货期（取所有辅料中预计货期的最大值）
-      if (currentRequirementAudit.value.items && currentRequirementAudit.value.items.length > 0) {
-        const maxDeliveryDays = Math.max(...currentRequirementAudit.value.items.map(item => item.expectedDeliveryDays || 0))
-        currentRequirementAudit.value.expectedDeliveryDays = maxDeliveryDays > 0 ? maxDeliveryDays : null
+
+
+
+// 库存操作相关
+const inventoryOperationVisible = ref(false)
+const inventoryOperationFormRef = ref()
+const inventoryOperationForm = reactive({
+  id: null,
+  materialCode: '',
+  materialName: '',
+  currentStock: 0,
+  stockThreshold: 500,
+  alertRange: 50,
+  quantity: 1,
+  unit: '',
+  type: 'add' // add 或 reduce
+})
+const inventoryOperationRules = {
+  quantity: [{ required: true, message: '请输入操作数量', trigger: ['blur', 'change'] },
+            { validator: (rule, value, callback) => {
+                if (value === null || value === undefined || value === '') {
+                  callback(new Error('请输入操作数量'))
+                } else if (isNaN(value) || value <= 0) {
+                  callback(new Error('操作数量必须大于0'))
+                } else if (inventoryOperationForm.type === 'reduce' && value > inventoryOperationForm.currentStock) {
+                  callback(new Error('减少数量不能大于当前库存数量'))
+                } else {
+                  callback()
+                }
+              }, trigger: ['blur', 'change'] }]
+}
+
+// 库存预警相关
+const checkInventoryAlert = async (materialCode, quantity) => {
+  const stockThreshold = inventoryOperationForm.stockThreshold || 500
+  const alertRange = inventoryOperationForm.alertRange || 50
+  const lowerThreshold = stockThreshold - alertRange
+  
+  if (quantity < lowerThreshold) {
+    // 触发库存预警
+    console.log(`库存预警：辅料 ${materialCode} 库存不足，当前库存: ${quantity}，阈值: ${lowerThreshold}`)
+    
+    // 发送预警消息给管理员和业务员
+      try {
+        const noticeContent = `辅料 ${materialCode} 库存不足，当前库存: ${quantity}，阈值: ${lowerThreshold}`
+        
+        const res = await sendNoticeToAdminsAndSalesmen('库存预警', noticeContent, 'system', null)
+        if (res.code === 200) {
+          console.log('库存预警消息发送成功')
+        }
+      } catch (error) {
+        console.error('发送库存预警消息失败:', error)
       }
-      
-      // 计算货款总额（所有辅料小计的总和）
-      if (currentRequirementAudit.value.items && currentRequirementAudit.value.items.length > 0) {
-        const totalPayment = currentRequirementAudit.value.items.reduce((sum, item) => {
-          const itemTotal = (item.price || 0) * (item.quantity || 0)
-          return sum + itemTotal
-        }, 0)
-        currentRequirementAudit.value.totalPayment = totalPayment
-      }
-      
-      // 重置审核表单
-      auditForm.status = ''
-      auditForm.rejectionReason = ''
-      
-      requirementAuditVisible.value = true
-    }
-  } catch (error) {
-    console.error('获取需求详情失败:', error)
-    ElMessage.error('获取需求详情失败')
+    
+    ElMessage.warning(`库存预警：辅料 ${materialCode} 库存不足，当前库存: ${quantity}，阈值: ${lowerThreshold}`)
   }
 }
 
-// 提交审核
-const handleSubmitAudit = async () => {
-  if (!auditFormRef.value) return
-  await auditFormRef.value.validate(async (valid) => {
-    if (valid) {
-      submitting.value = true
-      try {
-        // 需求审核
-        // 构造审核数据 - 直接传递需求ID，后端会处理
-        const auditData = {
-          auditId: currentRequirementAudit.value.id,
-          status: auditForm.status,
-          rejectionReason: auditForm.status === 'rejected' ? auditForm.rejectionReason : null
-        }
-        
-        // 调用需求审核API
-        const res = await auditRequirement(auditData)
-        
-        if (res.code === 200) {
-          ElMessage.success('需求审核成功')
-          requirementAuditVisible.value = false
-          loadRequirementList()
-        } else {
-          ElMessage.error(res.message || '需求审核失败')
-        }
-      } catch (error) {
-        console.error('审核失败:', error)
-        ElMessage.error('审核失败')
-      } finally {
-        submitting.value = false
-      }
-    }
-  })
-}
+
+
+
 
 // 加载需求列表
 const loadRequirementList = async () => {
@@ -888,6 +875,8 @@ const loadRequirementList = async () => {
   try {
     const params = {
       ...filters,
+      // 过滤掉已锁单的需求
+      status: filters.status || 'pending',
       page: pagination.page,
       pageSize: pagination.pageSize
     }
@@ -943,6 +932,24 @@ const loadSchemeList = async (projectId) => {
   }
 }
 
+// 加载收货地址列表
+const loadShippingAddresses = async () => {
+  try {
+    const response = await shippingAddressApi.getByUserId(userStore.user?.id)
+    if (response.code === 200) {
+      shippingAddresses.value = response.data
+      // 如果有默认地址，自动选择
+      const defaultAddress = shippingAddresses.value.find(addr => addr.isDefault === 1)
+      if (defaultAddress) {
+        selectedAddressId.value = defaultAddress.id
+      }
+    }
+  } catch (error) {
+    console.error('获取收货地址失败:', error)
+    ElMessage.error('获取收货地址失败')
+  }
+}
+
 // 查看需求详情
 const handleViewDetail = async (row) => {
   try {
@@ -950,20 +957,18 @@ const handleViewDetail = async (row) => {
     if (res.code === 200) {
       currentRequirement.value = res.data
       
-      // 计算预计货期（取所有辅料中预计货期的最大值）
-      if (currentRequirement.value.items && currentRequirement.value.items.length > 0) {
-        const maxDeliveryDays = Math.max(...currentRequirement.value.items.map(item => item.expectedDeliveryDays || 0))
-        currentRequirement.value.expectedDeliveryDays = maxDeliveryDays > 0 ? maxDeliveryDays : null
+      // 使用产品自身的库存数据
+      if (currentRequirement.value.items) {
+        currentRequirement.value.items.forEach(item => {
+          item.stockQuantity = item.stock || 0
+        })
       }
       
-      // 计算货款总额（所有辅料小计的总和）
-      if (currentRequirement.value.items && currentRequirement.value.items.length > 0) {
-        const totalPayment = currentRequirement.value.items.reduce((sum, item) => {
-          const itemTotal = (item.price || 0) * (item.quantity || 0)
-          return sum + itemTotal
-        }, 0)
-        currentRequirement.value.totalPayment = totalPayment
-      }
+      // 直接使用后端计算的值，不再前端计算
+      // 后端已经在创建需求单时计算了预期货期和货款总额
+      
+      // 加载收货地址列表
+      await loadShippingAddresses()
       
       detailVisible.value = true
     }
@@ -972,6 +977,95 @@ const handleViewDetail = async (row) => {
     ElMessage.error('获取需求详情失败')
   }
 }
+
+// 打开订单详情对话框
+const handleOrderDetail = async (row) => {
+  await handleViewDetail(row)
+}
+
+// 处理确认锁单
+const handleLockOrder = async () => {
+  if (!currentRequirement.value) return
+  
+  try {
+    // 检查是否选择了收货地址
+    if (!selectedAddressId.value) {
+      ElMessage.error('请选择收货地址')
+      return
+    }
+    
+    await ElMessageBox.confirm('确认锁单后将生成采购订单，不可回退。请确认订单内容是否正确？', '确认锁单', {
+      confirmButtonText: '确认锁单',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    // 检查库存数量
+    const insufficientItems = []
+    
+    if (currentRequirement.value.items) {
+      for (const item of currentRequirement.value.items) {
+        const currentStock = item.stockQuantity || 0
+        const requiredQuantity = item.quantity || 0
+        
+        if (currentStock < requiredQuantity) {
+          insufficientItems.push({
+            materialName: item.materialName,
+            currentStock: currentStock,
+            requiredQuantity: requiredQuantity
+          })
+        }
+      }
+    }
+    
+    // 如果有库存不足的辅料，阻止锁单并发送通知
+    if (insufficientItems.length > 0) {
+      // 构建错误提示信息
+      let errorMessage = '以下辅料库存不足，无法锁单：\n'
+      insufficientItems.forEach(item => {
+        errorMessage += `${item.materialName}：当前库存 ${item.currentStock}，需要 ${item.requiredQuantity}\n`
+      })
+      
+      // 显示错误提示
+      ElMessage.error(errorMessage)
+      
+      // 发送通知给管理员和业务员
+      try {
+        const noticeContent = `需求单 ${currentRequirement.value.requirementCode} 中存在库存不足的辅料，需要及时补充：\n${errorMessage}`
+        
+        const res = await sendNoticeToAdminsAndSalesmen('库存不足通知', noticeContent, 'business', currentRequirement.value.id)
+        if (res.code === 200) {
+          console.log('库存不足通知发送成功')
+        }
+      } catch (error) {
+        console.error('发送库存不足通知失败:', error)
+      }
+      
+      return
+    }
+    
+    submitting.value = true
+    
+    // 调用锁单API，传递收货地址ID
+    const res = await lockRequirement(currentRequirement.value.id, selectedAddressId.value)
+    if (res.code === 200) {
+      ElMessage.success('锁单成功，采购订单已生成')
+      detailVisible.value = false
+      loadRequirementList()
+    } else {
+      ElMessage.error(res.msg || '锁单失败')
+    }
+    submitting.value = false
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('锁单失败:', error)
+      ElMessage.error('锁单失败')
+    }
+    submitting.value = false
+  }
+}
+
+
 
 // 创建需求
 const handleCreateRequirement = () => {
@@ -1056,11 +1150,7 @@ const getPriorityLabel = (priority) => {
 const getStatusType = (status) => {
   const map = {
     'pending': 'warning',
-    'approved': 'success',
-    'rejected': 'danger',
-    'cancelled': 'danger',
-    'confirming': 'info',
-    'confirmed': 'success'
+    'locked': 'success'
   }
   return map[status] || 'info'
 }
@@ -1068,12 +1158,8 @@ const getStatusType = (status) => {
 // 状态名称映射
 const getStatusLabel = (status) => {
   const map = {
-    'pending': '待审核',
-    'approved': '已通过',
-    'rejected': '已驳回',
-    'cancelled': '已取消',
-    'confirming': '待确定',
-    'confirmed': '已确定'
+    'pending': '待锁单',
+    'locked': '已锁单'
   }
   return map[status] || status
 }
@@ -1103,58 +1189,87 @@ const formatDate = (date) => {
   return `${year}-${month}-${day}`
 }
 
-
-
-// 处理确认货期和货款
-const handleConfirmRequirement = (row) => {
-  // 加载需求明细，计算货款总额
-  loadRequirementDetailForConfirm(row.id)
+// 支付状态类型映射
+const getPaymentStatusType = (status) => {
+  const map = {
+    'paid': 'success',
+    'unpaid': 'warning',
+    'failed': 'danger'
+  }
+  return map[status] || 'info'
 }
 
-// 处理预期货期天数变化，自动计算截止日期（截止日期为货期前3天）
-const handleExpectedDeliveryDaysChange = (days) => {
-  if (days && days > 0) {
-    // 计算预期货期日期
-    const expectedDeliveryDate = new Date()
-    expectedDeliveryDate.setDate(expectedDeliveryDate.getDate() + days)
+// 支付状态名称映射
+const getPaymentStatusLabel = (status) => {
+  const map = {
+    'paid': '已支付',
+    'unpaid': '待支付',
+    'failed': '支付失败'
+  }
+  return map[status] || '未支付'
+}
+
+// 物流状态类型映射
+
+
+// 处理支付
+const handlePayment = (row) => {
+  paymentForm.orderId = row.id
+  paymentForm.paymentMethod = ''
+  paymentForm.remark = ''
+  paymentVisible.value = true
+}
+
+// 处理确认收货
+const handleConfirmReceipt = async (row) => {
+  try {
+    await ElMessageBox.confirm('确认收货后，订单状态将更新为已完成。确定要继续吗？', '确认收货', {
+      confirmButtonText: '确认收货',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
     
-    // 截止日期为货期前3天
-    const deadline = new Date(expectedDeliveryDate)
-    deadline.setDate(deadline.getDate() - 3)
-    confirmForm.deadline = deadline
-  } else {
-    confirmForm.deadline = null
+    submitting.value = true
+    const res = await confirmReceipt(row.id)
+    if (res.code === 200) {
+      ElMessage.success('确认收货成功')
+      loadPurchaseList()
+    } else {
+      ElMessage.error(res.msg || '确认收货失败')
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('确认收货失败:', error)
+      ElMessage.error('确认收货失败')
+    }
+  } finally {
+    submitting.value = false
   }
 }
 
-// 提交确认货期
-const handleSubmitConfirm = async () => {
-  if (!confirmFormRef.value) return
-  await confirmFormRef.value.validate(async (valid) => {
+// 提交支付
+const handleSubmitPayment = async () => {
+  if (!paymentFormRef.value) return
+  await paymentFormRef.value.validate(async (valid) => {
     if (valid) {
       submitting.value = true
       try {
-        // 计算预期货期日期
-        const expectedDeliveryDate = new Date()
-        expectedDeliveryDate.setDate(expectedDeliveryDate.getDate() + confirmForm.expectedDeliveryDays)
-        
-        // 构造请求数据
-        const requestData = {
-          id: confirmForm.id,
-          expectedDeliveryDate: expectedDeliveryDate,
-          expectedDeliveryDays: confirmForm.expectedDeliveryDays,
-          deadline: confirmForm.deadline
-        }
-        
-        const res = await confirmRequirement(requestData)
+        const res = await processPayment(paymentForm.orderId, paymentForm.paymentMethod, paymentForm.remark)
         if (res.code === 200) {
-          ElMessage.success('需求提交审核成功')
-          confirmVisible.value = false
-          loadRequirementList()
+          ElMessage.success('支付成功')
+          paymentVisible.value = false
+          // 重新加载采购订单列表
+          loadPurchaseList()
+          // 如果当前在详情页，重新加载详情
+          if (currentPurchase.value && currentPurchase.value.id === paymentForm.orderId) {
+            handleViewPurchaseDetail({ id: paymentForm.orderId })
+          }
+        } else {
+          ElMessage.error(res.message || '支付失败')
         }
       } catch (error) {
-        console.error('提交审核失败:', error)
-        ElMessage.error('提交审核失败')
+        console.error('支付失败:', error)
+        ElMessage.error('支付失败')
       } finally {
         submitting.value = false
       }
@@ -1162,51 +1277,12 @@ const handleSubmitConfirm = async () => {
   })
 }
 
-// 提交审核需求
-const handleSubmitForAudit = async (row) => {
-  // 加载需求明细，计算货款总额
-  await loadRequirementDetailForConfirm(row.id)
-}
+// 处理更新物流状态
 
-// 编辑需求
-const handleEditRequirement = async (row) => {
-  try {
-    const res = await getRequirementDetail(row.id)
-    if (res.code === 200) {
-      // 重置表单
-      Object.assign(confirmForm, {
-        id: row.id,
-        expectedDeliveryDays: res.data.expectedDeliveryDays || null,
-        deadline: res.data.deadline || null
-      })
-      
-      confirmVisible.value = true
-    }
-  } catch (error) {
-    console.error('获取需求明细失败:', error)
-    ElMessage.error('获取需求明细失败')
-  }
-}
 
-// 加载需求明细
-const loadRequirementDetailForConfirm = async (id) => {
-  try {
-    const res = await getRequirementDetail(id)
-    if (res.code === 200) {
-      // 重置表单
-      Object.assign(confirmForm, {
-        id: id,
-        expectedDeliveryDays: res.data.expectedDeliveryDays || null,
-        deadline: res.data.deadline || null
-      })
-      
-      confirmVisible.value = true
-    }
-  } catch (error) {
-    console.error('获取需求明细失败:', error)
-    ElMessage.error('获取需求明细失败')
-  }
-}
+
+
+
 
 // 分页事件处理
 const handleSizeChange = (size) => {
@@ -1252,7 +1328,7 @@ const loadPurchaseList = async () => {
       pageSize: purchasePagination.pageSize
     }
     
-    if (userStore.user?.role !== 'admin' && userStore.user?.id) {
+    if (userStore.user?.role !== 'admin' && userStore.user?.role !== 'salesman' && userStore.user?.id) {
       params.creatorId = userStore.user.id
     }
     
@@ -1279,10 +1355,12 @@ const handleViewPurchaseDetail = async (row) => {
     const res = await getPurchaseOrderDetail(row.id)
     if (res.code === 200) {
       currentPurchase.value = res.data
+      console.log('采购订单详情:', currentPurchase.value)
       
-      const urgeRes = await getUrgeListByOrderId(row.id)
-      if (urgeRes.code === 200) {
-        urgeList.value = urgeRes.data || []
+      // 获取支付记录
+      const paymentRes = await getPaymentRecords(row.id)
+      if (paymentRes.code === 200) {
+        paymentRecords.value = paymentRes.data || []
       }
       
       detailPurchaseVisible.value = true
@@ -1355,66 +1433,7 @@ const handleSubmitPurchaseItemStatus = async () => {
   }
 }
 
-// 催促采购
-const handleUrge = (row) => {
-  Object.assign(urgeForm, {
-    orderId: row.id,
-    urgeContent: ''
-  })
-  urgeVisible.value = true
-}
 
-const handleSubmitUrge = async () => {
-  if (!urgeFormRef.value) return
-  await urgeFormRef.value.validate(async (valid) => {
-    if (valid) {
-      submitting.value = true
-      try {
-        const res = await createUrge(urgeForm.orderId, urgeForm.urgeContent)
-        if (res.code === 200) {
-          ElMessage.success('催促已发送')
-          urgeVisible.value = false
-        }
-      } catch (error) {
-        console.error('发送催促失败:', error)
-        ElMessage.error('发送催促失败')
-      } finally {
-        submitting.value = false
-      }
-    }
-  })
-}
-
-// 响应催促
-const handleRespondUrge = (row) => {
-  Object.assign(respondForm, {
-    urgeId: row.id,
-    responseContent: ''
-  })
-  respondVisible.value = true
-}
-
-const handleSubmitRespond = async () => {
-  if (!respondFormRef.value) return
-  await respondFormRef.value.validate(async (valid) => {
-    if (valid) {
-      submitting.value = true
-      try {
-        const res = await respondToUrge(respondForm.urgeId, respondForm.responseContent)
-        if (res.code === 200) {
-          ElMessage.success('响应已提交')
-          respondVisible.value = false
-          handleViewPurchaseDetail(currentPurchase.value)
-        }
-      } catch (error) {
-        console.error('提交响应失败:', error)
-        ElMessage.error('提交响应失败')
-      } finally {
-        submitting.value = false
-      }
-    }
-  })
-}
 
 // 加载供应商列表
 const loadSuppliers = async (materialId = null) => {
@@ -1480,6 +1499,61 @@ const handleSubmitSupplier = async () => {
   })
 }
 
+// 处理库存操作
+const handleInventoryOperation = (row, type) => {
+  Object.assign(inventoryOperationForm, {
+    id: row.id,
+    materialCode: row.materialCode,
+    materialName: row.materialName,
+    currentStock: row.stockQuantity || 0,
+    stockThreshold: row.stockThreshold || row.stock_threshold || 500,
+    alertRange: row.alertRange || row.alert_range || 50,
+    quantity: 1,
+    unit: row.unit,
+    type: type
+  })
+  inventoryOperationVisible.value = true
+}
+
+// 提交库存操作
+const handleSubmitInventoryOperation = async () => {
+  if (!inventoryOperationFormRef.value) return
+  await inventoryOperationFormRef.value.validate(async (valid) => {
+    if (valid) {
+      submitting.value = true
+      try {
+        // 计算新的库存数量
+        let newQuantity
+        if (inventoryOperationForm.type === 'add') {
+          newQuantity = inventoryOperationForm.currentStock + Number(inventoryOperationForm.quantity)
+        } else {
+          newQuantity = inventoryOperationForm.currentStock - Number(inventoryOperationForm.quantity)
+        }
+        
+        // 直接更新本地数据，实际库存更新通过辅料管理库进行
+        ElMessage.success(inventoryOperationForm.type === 'add' ? '库存增加成功' : '库存减少成功')
+        inventoryOperationVisible.value = false
+        
+        // 更新当前需求详情中的库存数量
+        if (currentRequirement.value && currentRequirement.value.items) {
+          const item = currentRequirement.value.items.find(i => i.materialCode === inventoryOperationForm.materialCode)
+          if (item) {
+            item.stockQuantity = newQuantity
+          }
+        }
+        
+        // 检查库存预警
+        await checkInventoryAlert(inventoryOperationForm.materialCode, newQuantity)
+      } catch (error) {
+        console.error('库存操作失败:', error)
+        ElMessage.error('库存操作失败')
+      } finally {
+        submitting.value = false
+      }
+    }
+  })
+}
+
 // 采购订单分页事件处理
 const handlePurchaseSizeChange = (size) => {
   purchasePagination.pageSize = size
@@ -1500,13 +1574,148 @@ const resetPurchaseFilters = () => {
   loadPurchaseList()
 }
 
+// 加载回收站订单列表
+const loadRecycleList = async () => {
+  recycleLoading.value = true
+  try {
+    const params = {
+      ...recycleFilters,
+      page: recyclePagination.page,
+      pageSize: recyclePagination.pageSize
+    }
+    
+    const res = await getRecycledPurchaseOrders(params)
+    
+    if (res.code === 200) {
+      recycleList.value = res.data.records || []
+      recyclePagination.total = res.data.total || 0
+    } else {
+      recycleList.value = []
+      recyclePagination.total = 0
+    }
+  } catch (error) {
+    console.error('获取回收站订单列表失败:', error)
+    ElMessage.error('获取回收站订单列表失败')
+  } finally {
+    recycleLoading.value = false
+  }
+}
+
+// 恢复订单
+const handleRestoreOrder = async (row) => {
+  try {
+    await ElMessageBox.confirm('确定要恢复该订单吗？', '恢复订单', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    const res = await restorePurchaseOrder(row.id)
+    if (res.code === 200) {
+      ElMessage.success('订单恢复成功')
+      loadRecycleList()
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('恢复订单失败:', error)
+      ElMessage.error('恢复订单失败')
+    }
+  }
+}
+
+// 延长删除时间
+const handleExtendDeleteTime = async (row) => {
+  try {
+    await ElMessageBox.confirm('确定要延长该订单的删除时间吗？', '延长删除时间', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    const res = await extendDeleteTime(row.id)
+    if (res.code === 200) {
+      ElMessage.success('删除时间延长成功')
+      loadRecycleList()
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('延长删除时间失败:', error)
+      ElMessage.error('延长删除时间失败')
+    }
+  }
+}
+
+// 永久删除订单
+const handlePermanentDeleteOrder = async (row) => {
+  try {
+    await ElMessageBox.confirm('确定要永久删除该订单吗？此操作不可恢复！', '永久删除订单', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'danger'
+    })
+    
+    const res = await permanentDeletePurchaseOrder(row.id)
+    if (res.code === 200) {
+      ElMessage.success('订单永久删除成功')
+      loadRecycleList()
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('永久删除订单失败:', error)
+      ElMessage.error('永久删除订单失败')
+    }
+  }
+}
+
+// 删除采购订单（软删除）
+const handleDeletePurchaseOrder = async (row) => {
+  try {
+    await ElMessageBox.confirm('确定要将该订单删除到回收站吗？', '删除订单', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    const res = await deletePurchaseOrder(row.id)
+    if (res.code === 200) {
+      ElMessage.success('订单删除成功，已进入回收站')
+      loadPurchaseList()
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除订单失败:', error)
+      ElMessage.error('删除订单失败')
+    }
+  }
+}
+
+// 重置回收站筛选条件
+const resetRecycleFilters = () => {
+  Object.assign(recycleFilters, {
+    keyword: ''
+  })
+  loadRecycleList()
+}
+
+// 回收站分页事件处理
+const handleRecycleSizeChange = (size) => {
+  recyclePagination.pageSize = size
+  loadRecycleList()
+}
+
+const handleRecycleCurrentChange = (current) => {
+  recyclePagination.page = current
+  loadRecycleList()
+}
+
 // 采购订单状态类型映射
 const getPurchaseStatusType = (status) => {
   const map = {
     pending: 'info',
-    purchasing: 'warning',
-    completed: 'success',
-    cancelled: 'danger'
+    shipped: 'warning',
+    delivered: 'success',
+    cancelled: 'danger',
+    completed: 'success'
   }
   return map[status] || 'info'
 }
@@ -1515,9 +1724,10 @@ const getPurchaseStatusType = (status) => {
 const getPurchaseStatusLabel = (status) => {
   const map = {
     pending: '待处理',
-    purchasing: '采购中',
-    completed: '已完成',
-    cancelled: '已取消'
+    shipped: '已发货',
+    delivered: '已送达',
+    cancelled: '已取消',
+    completed: '已完成'
   }
   return map[status] || status
 }
@@ -1648,5 +1858,239 @@ onMounted(() => {
   word-break: break-word;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 支付弹窗样式 */
+.payment-dialog {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.payment-content {
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+.payment-amount-section {
+  margin-bottom: 30px;
+  text-align: center;
+  padding: 20px;
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  border-radius: 8px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+}
+
+.payment-amount-section h3 {
+  margin: 0 0 10px 0;
+  color: #606266;
+  font-size: 16px;
+  font-weight: normal;
+}
+
+.amount-display {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+}
+
+.currency {
+  font-size: 24px;
+  color: #409eff;
+  margin-right: 5px;
+}
+
+.amount {
+  font-size: 36px;
+  font-weight: bold;
+  color: #303133;
+  transition: all 0.3s ease;
+}
+
+.payment-select {
+  transition: all 0.3s ease;
+}
+
+.payment-select:hover {
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.payment-option-content {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+}
+
+/* 收货地址对话框样式 */
+.address-dialog {
+  border-radius: 12px;
+  overflow: hidden;
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+.address-form {
+  padding: 10px 0;
+}
+
+.form-input {
+  transition: all 0.3s ease;
+}
+
+.form-input:hover {
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.form-select {
+  transition: all 0.3s ease;
+}
+
+.form-select:hover {
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.form-textarea {
+  resize: vertical;
+  transition: all 0.3s ease;
+}
+
+.form-textarea:hover {
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.address-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+
+.address-select-item {
+  flex: 1;
+  min-width: 150px;
+  margin-bottom: 0 !important;
+}
+
+.default-address-checkbox {
+  margin-top: 10px;
+  margin-bottom: 15px;
+}
+
+.cancel-button {
+  margin-right: 10px;
+  transition: all 0.3s ease;
+}
+
+.save-button {
+  transition: all 0.3s ease;
+}
+
+.save-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 12px 0 rgba(64, 158, 255, 0.5);
+}
+
+/* 动画效果 */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.payment-icon {
+  width: 24px;
+  height: 24px;
+  margin-right: 10px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  color: white;
+}
+
+.payment-icon.alipay {
+  background-color: #1677ff;
+}
+
+.payment-icon.wechat {
+  background-color: #07C160;
+}
+
+.payment-icon.bank {
+  background-color: #FF6B35;
+}
+
+.remark-input {
+  transition: all 0.3s ease;
+}
+
+.remark-input:focus {
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.submit-button {
+  transition: all 0.3s ease;
+  animation: pulse 2s infinite;
+}
+
+.submit-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.3);
+}
+
+.cancel-button {
+  transition: all 0.3s ease;
+}
+
+.cancel-button:hover {
+  transform: translateY(-1px);
+}
+
+/* 动画效果 */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(64, 158, 255, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(64, 158, 255, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(64, 158, 255, 0);
+  }
+}
+
+/* 支付状态变化动画 */
+.payment-status-transition {
+  transition: all 0.5s ease;
+}
+
+.payment-success {
+  animation: successBounce 0.6s ease-in-out;
+}
+
+@keyframes successBounce {
+  0%, 20%, 50%, 80%, 100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-10px);
+  }
+  60% {
+    transform: translateY(-5px);
+  }
 }
 </style>

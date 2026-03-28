@@ -54,3 +54,16 @@ export const sendNotice = (data) => {
     data
   })
 }
+
+export const sendNoticeToAdminsAndSalesmen = (title, content, type, relatedId) => {
+  return request({
+    url: '/notice/send-to-admins-and-salesmen',
+    method: 'post',
+    params: {
+      title,
+      content,
+      type,
+      relatedId
+    }
+  })
+}

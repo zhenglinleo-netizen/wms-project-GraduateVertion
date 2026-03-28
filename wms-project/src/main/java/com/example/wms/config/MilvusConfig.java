@@ -8,6 +8,8 @@ import org.springframework.context.annotation.Configuration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.concurrent.TimeUnit;
+
 @Configuration
 public class MilvusConfig {
 
@@ -25,14 +27,15 @@ public class MilvusConfig {
             ConnectParam connectParam = ConnectParam.newBuilder()
                     .withHost(host)
                     .withPort(port)
+                    .withConnectTimeout(5, TimeUnit.SECONDS)
                     .build();
             
             MilvusServiceClient client = new MilvusServiceClient(connectParam);
             logger.info("Milvus client initialized successfully");
             return client;
         } catch (Exception e) {
-            logger.warn("Milvus service not available, application will continue without Milvus: {}", e.getMessage());
-            // 返回null，让Spring处理
+            logger.error("Failed to initialize Milvus client: {}", e.getMessage(), e);
+            logger.warn("Milvus service is not available, vector search features will be disabled");
             return null;
         }
     }

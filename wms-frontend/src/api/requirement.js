@@ -45,29 +45,12 @@ export const deleteRequirement = (id) => {
   })
 }
 
-// 审核采购需求
-export const auditRequirement = (data) => {
+// 锁单操作
+export const lockRequirement = (id, addressId) => {
   return request({
-    url: '/requirement/audit',
+    url: `/requirement/lock/${id}`,
     method: 'post',
-    data
-  })
-}
-
-// 提交审核采购需求
-export const submitRequirementForAudit = (id) => {
-  return request({
-    url: `/requirement/submit/${id}`,
-    method: 'post'
-  })
-}
-
-// 确定需求的货期和货款
-export const confirmRequirement = (data) => {
-  return request({
-    url: '/requirement/confirm',
-    method: 'post',
-    data
+    data: { addressId }
   })
 }
 

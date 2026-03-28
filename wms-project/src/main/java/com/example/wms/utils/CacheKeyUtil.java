@@ -9,7 +9,6 @@ public class CacheKeyUtil {
     // 缓存键前缀
     private static final String PRODUCT_PREFIX = "product:";
     private static final String MATERIAL_PREFIX = "material:";
-    private static final String WAREHOUSE_PREFIX = "warehouse:";
     private static final String INVENTORY_PREFIX = "inventory:";
     private static final String SUPPLIER_PREFIX = "supplier:";
     private static final String CATEGORY_PREFIX = "category:";
@@ -51,19 +50,7 @@ public class CacheKeyUtil {
         return PRODUCT_PREFIX + "filehash:" + fileHash;
     }
     
-    /**
-     * 生成仓库缓存键
-     */
-    public static String getWarehouseKey(Long warehouseId) {
-        return WAREHOUSE_PREFIX + warehouseId;
-    }
-    
-    /**
-     * 生成仓库列表缓存键
-     */
-    public static String getWarehouseListKey() {
-        return WAREHOUSE_PREFIX + ALL_SUFFIX + LIST_SUFFIX;
-    }
+
     
     /**
      * 生成缓存键的通用方法

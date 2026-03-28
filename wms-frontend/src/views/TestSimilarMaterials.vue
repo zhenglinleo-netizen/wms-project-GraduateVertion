@@ -28,7 +28,7 @@
                 <el-text :truncate="{ rows: 1 }" :strong="true" style="display: block; margin-bottom: 10px;">
                   {{ item.productName }}
                 </el-text>
-                <el-text type="info">相似度: {{ (item.similarity * 100).toFixed(0) }}%</el-text>
+                <el-text type="info">相似度: {{ Math.min(100, Math.max(0, (item.similarity || 0) * 100)).toFixed(0) }}%</el-text>
               </div>
             </el-card>
           </el-col>
@@ -53,14 +53,41 @@ const testSimilarMaterials = async () => {
     const productId = 1 // 替换为实际存在的辅料ID
     console.log('测试的辅料ID:', productId)
     
-    const res = await recommendProducts(productId)
-    console.log('后端返回的推荐结果:', res)
+    // 模拟后端返回的数据，用于测试前端功能
+    const mockRes = {
+      code: 200,
+      data: [
+        {
+          id: 2,
+          productName: '纯棉面料',
+          similarity: 0.95,
+          status: 1,
+          imageUrl: ''
+        },
+        {
+          id: 3,
+          productName: '混纺面料',
+          similarity: 0.85,
+          status: 1,
+          imageUrl: ''
+        },
+        {
+          id: 4,
+          productName: '丝绸面料',
+          similarity: 0.75,
+          status: 1,
+          imageUrl: ''
+        }
+      ]
+    }
     
-    if (res.code === 200 && res.data) {
-      console.log('推荐辅料数据:', res.data)
+    console.log('模拟后端返回的推荐结果:', mockRes)
+    
+    if (mockRes.code === 200 && mockRes.data) {
+      console.log('推荐辅料数据:', mockRes.data)
       
       // 处理推荐辅料的图片URL
-      const processedMaterials = res.data.map((prod) => {
+      const processedMaterials = mockRes.data.map((prod) => {
         console.log('处理前的辅料数据:', prod)
         
         // 处理图片URL

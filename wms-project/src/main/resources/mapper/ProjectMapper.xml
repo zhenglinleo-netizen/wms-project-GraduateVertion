@@ -57,7 +57,7 @@
         LEFT JOIN scheme s ON p.id = s.project_id
         WHERE 1=1
         <if test="params.userId != null">
-            AND (p.owner_id = #{params.userId} OR p.id IN (SELECT project_id FROM project_member WHERE user_id = #{params.userId}))
+            AND p.owner_id = #{params.userId}
         </if>
         <if test="params.keyword != null and params.keyword != ''">
             AND (p.project_name LIKE CONCAT('%', #{params.keyword}, '%') OR p.description LIKE CONCAT('%', #{params.keyword}, '%'))
@@ -92,10 +92,12 @@
         FROM project p
         LEFT JOIN scheme s ON p.id = s.project_id
         WHERE p.id = #{id}
-        AND (p.owner_id = #{userId} OR p.id IN (SELECT project_id FROM project_member WHERE user_id = #{userId}))
+        <if test="userId != null">
+            AND p.owner_id = #{userId}
+        </if>
     </select>
 
-    <insert id="addProject" parameterType="com.example.wms.entity.Project">
+    <insert id="addProject" parameterType="com.example.wms.entity.Project" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO project (
           project_code,
           project_name,
@@ -145,5 +147,9 @@
         <if test="excludeId != null">
             AND id != #{excludeId}
         </if>
+    </select>
+
+    <select id="countProjects" resultType="int">
+        SELECT COUNT(*) FROM project
     </select>
 </mapper>

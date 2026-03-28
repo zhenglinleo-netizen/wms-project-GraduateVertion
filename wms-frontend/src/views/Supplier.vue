@@ -26,7 +26,7 @@
 
       <!-- 供应商列表 -->
       <el-row :gutter="20" class="supplier-list">
-        <el-col :span="6" v-for="supplier in supplierList" :key="supplier.id" style="margin-bottom: 20px;">
+        <el-col :span="6" v-for="supplier in paginatedSuppliers" :key="supplier.id" style="margin-bottom: 20px;">
           <el-card :body-style="{ padding: '0px' }" class="supplier-card" shadow="hover">
             <div class="card-content">
               <div class="supplier-header">
@@ -75,6 +75,19 @@
           </el-card>
         </el-col>
       </el-row>
+
+      <!-- 分页组件 -->
+      <div class="pagination-container" v-if="totalSuppliers > 0">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[8]"
+          layout="total, prev, pager, next"
+          :total="totalSuppliers"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
 
       <!-- 添加/编辑供应商弹窗 -->
       <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑供应商' : '添加供应商'" width="800px" append-to-body>
@@ -143,7 +156,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -161,6 +174,10 @@ const filters = reactive({
   keyword: '',
   status: ''
 })
+
+// 分页相关
+const currentPage = ref(1)
+const pageSize = ref(8) // 2行 * 4列 = 8个卡片
 
 const dialogVisible = ref(false)
 const isEdit = ref(false)
@@ -197,6 +214,7 @@ const loadSupplierList = async () => {
     const res = await getSupplierList(filters)
     if (res.code === 200) {
       supplierList.value = res.data || []
+      currentPage.value = 1 // 加载数据时重置到第一页
     }
   } catch (error) {
     console.error('获取供应商列表失败:', error)
@@ -209,7 +227,30 @@ const loadSupplierList = async () => {
 const resetFilters = () => {
   filters.keyword = ''
   filters.status = ''
+  currentPage.value = 1 // 重置时重置到第一页
   loadSupplierList()
+}
+
+// 计算属性：分页后的供应商列表
+const paginatedSuppliers = computed(() => {
+  const startIndex = (currentPage.value - 1) * pageSize.value
+  const endIndex = startIndex + pageSize.value
+  return supplierList.value.slice(startIndex, endIndex)
+})
+
+// 计算属性：总供应商数
+const totalSuppliers = computed(() => {
+  return supplierList.value.length
+})
+
+// 分页处理
+const handleSizeChange = (size) => {
+  pageSize.value = size
+  currentPage.value = 1 // 切换每页条数时重置到第一页
+}
+
+const handleCurrentChange = (current) => {
+  currentPage.value = current
 }
 
 // 格式化日期
@@ -410,5 +451,13 @@ onMounted(() => {
 .supplier-actions {
   display: flex;
   gap: 10px;
+}
+
+/* 分页样式 */
+.pagination-container {
+  display: flex;
+  justify-content: center;
+  margin-top: 30px;
+  margin-bottom: 20px;
 }
 </style>

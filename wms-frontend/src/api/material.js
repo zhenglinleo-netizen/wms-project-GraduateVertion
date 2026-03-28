@@ -143,13 +143,46 @@ export const searchByImage = (file, limit = 10, threshold = 0.6) => {
   }
 }
 
+// Search by Text - 文本搜索 API 调用
+export const searchByText = (text, limit = 10, threshold = 0.6) => {
+  try {
+    console.log('准备搜索文本，文本内容:', text);
+    console.log('limit:', limit, 'threshold:', threshold);
+    
+    return request({
+      url: '/product/search-by-text',
+      method: 'post',
+      data: {
+        text,
+        limit,
+        threshold
+      }
+    })
+  } catch (error) {
+    console.error('searchByText函数错误:', error);
+    throw error;
+  }
+}
+
 // Get Materials (wrapping Product API)
-export const getMaterialList = (params) => {
+export const getMaterialList = async (params) => {
   // In a real app, this would call the backend with filters
   // For now we just get all products and filter in frontend or just return all
-  return request({
-    url: '/product/list',
-    method: 'get',
-    params
-  })
+  console.log('=== 调用getMaterialList ===')
+  console.log('参数:', params)
+  console.log('准备发送请求到 /api/product/list')
+  try {
+    const response = await request({
+      url: '/product/list',
+      method: 'get',
+      params
+    })
+    console.log('请求成功，响应:', response)
+    return response
+  } catch (error) {
+    console.error('请求失败:', error)
+    console.error('错误详情:', error.message)
+    console.error('错误堆栈:', error.stack)
+    throw error
+  }
 }

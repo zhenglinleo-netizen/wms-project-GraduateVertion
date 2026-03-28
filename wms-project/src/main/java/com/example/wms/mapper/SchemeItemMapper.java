@@ -44,4 +44,9 @@ public interface SchemeItemMapper {
      * 根据方案ID删除所有方案明细
      */
     int deleteSchemeItemsBySchemeId(@Param("schemeId") Long schemeId);
+
+    /**
+     * 根据辅料ID删除所有方案明细
+     */
+    int deleteSchemeItemsByMaterialId(@Param("materialId") Long materialId);
 }

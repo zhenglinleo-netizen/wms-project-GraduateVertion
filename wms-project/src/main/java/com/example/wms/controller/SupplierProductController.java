@@ -1,6 +1,6 @@
 package com.example.wms.controller;
 
-import com.example.wms.annotation.RequireAdmin;
+import com.example.wms.annotation.RequireRoles;
 import com.example.wms.common.Result;
 import com.example.wms.entity.SupplierProduct;
 import com.example.wms.service.SupplierProductService;
@@ -52,6 +52,7 @@ public class SupplierProductController {
      * 创建供应商-辅料关联
      */
     @PostMapping
+    @RequireRoles({"admin", "salesman"})
     public Result<SupplierProduct> createSupplierProduct(@RequestBody SupplierProduct supplierProduct) {
         return supplierProductService.createSupplierProduct(supplierProduct);
     }
@@ -60,6 +61,7 @@ public class SupplierProductController {
      * 更新供应商-辅料关联
      */
     @PutMapping
+    @RequireRoles({"admin", "salesman"})
     public Result<SupplierProduct> updateSupplierProduct(@RequestBody SupplierProduct supplierProduct) {
         return supplierProductService.updateSupplierProduct(supplierProduct);
     }
@@ -68,6 +70,7 @@ public class SupplierProductController {
      * 删除供应商-辅料关联
      */
     @DeleteMapping("/{id}")
+    @RequireRoles({"admin", "salesman"})
     public Result<Void> deleteSupplierProduct(@PathVariable Long id) {
         return supplierProductService.deleteSupplierProduct(id);
     }
@@ -76,6 +79,7 @@ public class SupplierProductController {
      * 批量创建供应商-辅料关联
      */
     @PostMapping("/batch")
+    @RequireRoles({"admin", "salesman"})
     public Result<Void> batchCreateSupplierProducts(@RequestBody List<SupplierProduct> supplierProducts) {
         return supplierProductService.batchCreateSupplierProducts(supplierProducts);
     }

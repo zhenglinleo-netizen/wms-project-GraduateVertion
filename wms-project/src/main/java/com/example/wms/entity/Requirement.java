@@ -13,8 +13,6 @@ public class Requirement {
     private Long schemeId;
     private Long creatorId;
     private String creatorName;
-    private Long auditorId;
-    private String auditorName;
     private String purpose;
     private Date deliveryDate;
     private Date expectedDeliveryDate;
@@ -23,13 +21,8 @@ public class Requirement {
     private String priority;
     private String status;
     private Double totalPayment;
-    private Date confirmedTime;
-    private Long confirmedBy;
     private Date createTime;
-    private Date auditTime;
-    private String auditRemark;
     private String remark;
-    private Double totalAmount;
     
     // 关联的需求明细
     private List<RequirementItem> items;

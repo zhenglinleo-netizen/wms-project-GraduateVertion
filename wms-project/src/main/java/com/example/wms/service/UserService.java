@@ -16,5 +16,6 @@ public interface UserService {
     int updateUser(User user);
     int deleteUser(Long id);
     List<User> getAdmins();
+    List<User> getSalesmen();
 }
 

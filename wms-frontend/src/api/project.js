@@ -115,7 +115,13 @@ export const addMaterialToScheme = (schemeId, material) => {
       quantity: material.quantity,
       unit: material.unit,
       purpose: material.purpose || '',
-      remark: material.remark || ''
+      remark: material.remark || '',
+      productName: material.productName,
+      productCode: material.productCode,
+      category: material.category,
+      specification: material.specification,
+      price: material.price,
+      image: material.image
     }
   })
 }

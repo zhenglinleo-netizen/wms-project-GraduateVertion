@@ -174,7 +174,8 @@ const getTypeLabel = (type) => {
     logistics: '物流',
     activity: '活动',
     expiry: '过期',
-    system: '系统'
+    system: '系统',
+    warning: '预警'
   }
   return typeMap[type] || type
 }
@@ -184,7 +185,8 @@ const getTypeTagType = (type) => {
     logistics: 'success',
     activity: 'warning',
     expiry: 'danger',
-    system: 'info'
+    system: 'info',
+    warning: 'warning'
   }
   return typeMap[type] || 'info'
 }

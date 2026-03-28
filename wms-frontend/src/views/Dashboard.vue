@@ -2,45 +2,77 @@
   <div class="dashboard">
     <!-- 统计卡片 -->
     <el-row :gutter="20">
-      <el-col :span="6">
-        <el-card class="stat-card">
-          <div class="stat-item">
-            <div class="stat-icon" style="background: #409eff;">
-              <el-icon size="30"><List /></el-icon>
-            </div>
-            <div class="stat-content">
-              <div class="stat-value">{{ stats.pendingTasks }}</div>
-              <div class="stat-label">今日待办/待审任务</div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :span="6" v-if="userStore.user?.role === 'admin'">
-        <el-card class="stat-card">
-          <div class="stat-item">
-            <div class="stat-icon" style="background: #e6a23c;">
+      <!-- 库存预警卡片 - 仅对业务员显示 -->
+      <el-col :span="6" v-if="userStore.user?.role === 'salesman'">
+        <el-card class="stat-card" @click="goToInventoryManagement">
+          <div class="stat-item" style="cursor: pointer;">
+            <div class="stat-icon" style="background: #f56c6c;">
               <el-icon size="30"><Warning /></el-icon>
             </div>
             <div class="stat-content">
-              <div class="stat-value">{{ stats.inventoryAlerts }}</div>
+              <div class="stat-value">{{ stats.pendingTasks }}</div>
               <div class="stat-label">库存预警</div>
             </div>
           </div>
         </el-card>
       </el-col>
-      <el-col :span="6" v-else>
+      
+      <!-- 设计项目数量卡片 - 对设计师和采购员显示 -->
+      <el-col :span="6" v-else-if="userStore.user?.role === 'buyer'">
         <el-card class="stat-card">
           <div class="stat-item">
-            <div class="stat-icon" style="background: #909399;">
-              <el-icon size="30"><Clock /></el-icon>
+            <div class="stat-icon" style="background: #409eff;">
+              <el-icon size="30"><Document /></el-icon>
             </div>
             <div class="stat-content">
-              <div class="stat-value">{{ stats.personalTasks }}</div>
-              <div class="stat-label">个人待办任务</div>
+              <div class="stat-value">{{ stats.designProjects }}</div>
+              <div class="stat-label">设计项目数</div>
             </div>
           </div>
         </el-card>
       </el-col>
+      
+      <!-- 管理员卡片 - 保持不变 -->
+      <el-col :span="6" v-else>
+        <el-card class="stat-card" @click="goToInventoryManagement">
+          <div class="stat-item" style="cursor: pointer;">
+            <div class="stat-icon" style="background: #f56c6c;">
+              <el-icon size="30"><Warning /></el-icon>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ stats.pendingTasks }}</div>
+              <div class="stat-label">库存预警</div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :span="6" v-if="userStore.user?.role === 'admin'">
+        <el-card class="stat-card" @click="goToNotificationCenter">
+          <div class="stat-item" style="cursor: pointer;">
+            <div class="stat-icon" style="background: #f56c6c;">
+              <el-icon size="30"><Bell /></el-icon>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ unreadCount || 0 }}</div>
+              <div class="stat-label">未读消息</div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :span="6" v-else>
+        <el-card class="stat-card" @click="goToNotificationCenter">
+          <div class="stat-item" style="cursor: pointer;">
+            <div class="stat-icon" style="background: #f56c6c;">
+              <el-icon size="30"><Bell /></el-icon>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ unreadCount || 0 }}</div>
+              <div class="stat-label">未读消息</div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+
       <el-col :span="6">
         <el-card class="stat-card">
           <div class="stat-item">
@@ -54,15 +86,19 @@
           </div>
         </el-card>
       </el-col>
+      <!-- 管理员显示系统用户数，其他角色显示本月采购额 -->
       <el-col :span="6">
         <el-card class="stat-card">
           <div class="stat-item">
-            <div class="stat-icon" style="background: #f56c6c;">
-              <el-icon size="30"><Money /></el-icon>
+            <div class="stat-icon" :style="userStore.user?.role === 'admin' ? 'background: #67c23a;' : 'background: #f56c6c;'">
+              <el-icon size="30" v-if="userStore.user?.role === 'admin'"><User /></el-icon>
+              <el-icon size="30" v-else><Money /></el-icon>
             </div>
             <div class="stat-content">
-              <div class="stat-value">{{ stats.monthlyPurchase }}</div>
-              <div class="stat-label">本月采购额 (万元)</div>
+              <div class="stat-value" v-if="userStore.user?.role === 'admin'">{{ overviewStats.userCount }}</div>
+              <div class="stat-value" v-else>{{ stats.monthlyPurchase }}</div>
+              <div class="stat-label" v-if="userStore.user?.role === 'admin'">系统用户数</div>
+              <div class="stat-label" v-else>本月采购额 (万元)</div>
             </div>
           </div>
         </el-card>
@@ -138,16 +174,20 @@
     </el-row>
 
     <el-row :gutter="20" style="margin-top: 20px;">
-      <!-- 进行中项目 -->
+      <!-- 进行中项目 / 低库存产品列表 / 角色相关内容 -->
       <el-col :span="12">
         <el-card class="dashboard-card">
           <template #header>
             <div class="card-header">
-              <span>进行中项目</span>
-              <el-button text @click="goToProjectManagement">查看全部</el-button>
+              <span v-if="userStore.user?.role === 'buyer'">设计项目进度</span>
+              <span v-else-if="userStore.user?.role === 'salesman'">进行中项目</span>
+              <span v-else>低库存产品</span>
+              <el-button v-if="userStore.user?.role !== 'admin'" text @click="goToProjectManagement">查看全部</el-button>
+              <el-button v-else text @click="goToMaterialLibrary">查看全部</el-button>
             </div>
           </template>
-          <div class="project-list">
+          <!-- 设计师和采购员显示设计项目进度 -->
+          <div v-if="userStore.user?.role === 'buyer'" class="project-list">
             <div v-for="project in activeProjects" :key="project.id" class="project-item card">
               <div class="project-header">
                 <div class="project-name">{{ project.projectName }}</div>
@@ -156,7 +196,30 @@
               <div class="project-info">
                 <div class="project-client">客户: {{ project.clientName }}</div>
                 <div class="project-progress">
-                  <div class="progress-label">进度: {{ project.progress }}%</div>
+                  <div class="progress-label">设计进度: {{ project.progress }}%</div>
+                  <el-progress :percentage="project.progress" :stroke-width="8" :show-text="false" />
+                </div>
+                <div class="project-deadline">
+                  <el-icon class="deadline-icon"><Clock /></el-icon>
+                  <span>截止日期: {{ project.endDate }}</span>
+                </div>
+              </div>
+            </div>
+            <div v-if="activeProjects.length === 0" class="no-projects">
+              <el-empty description="暂无设计项目" />
+            </div>
+          </div>
+          <!-- 业务员显示进行中项目 -->
+          <div v-else-if="userStore.user?.role === 'salesman'" class="project-list">
+            <div v-for="project in activeProjects" :key="project.id" class="project-item card">
+              <div class="project-header">
+                <div class="project-name">{{ project.projectName }}</div>
+                <el-tag type="primary" class="project-status">{{ project.status }}</el-tag>
+              </div>
+              <div class="project-info">
+                <div class="project-client">客户: {{ project.clientName }}</div>
+                <div class="project-progress">
+                  <div class="progress-label">项目进度: {{ project.progress }}%</div>
                   <el-progress :percentage="project.progress" :stroke-width="8" :show-text="false" />
                 </div>
                 <div class="project-deadline">
@@ -169,70 +232,64 @@
               <el-empty description="暂无进行中项目" />
             </div>
           </div>
-        </el-card>
-      </el-col>
-
-      <!-- 库存预警 -->
-      <el-col :span="12" v-if="userStore.user?.role === 'admin'">
-        <el-card class="dashboard-card">
-          <template #header>
-            <div class="card-header">
-              <span>库存预警</span>
-              <el-button text @click="goToInventoryManagement">查看全部</el-button>
-            </div>
-          </template>
-          <div class="inventory-alerts">
-            <div v-for="item in inventoryAlerts" :key="item.id" class="alert-item card">
+          <!-- 管理员显示低库存产品列表 -->
+          <div v-else class="inventory-alerts">
+            <div v-for="product in lowStockProducts" :key="product.id" class="alert-item card">
               <div class="alert-icon">
-                <el-icon color="#e6a23c" size="20"><Warning /></el-icon>
+                <el-icon size="20" style="color: #f56c6c;"><Warning /></el-icon>
               </div>
               <div class="alert-content">
-                <div class="alert-name">{{ item.name }}</div>
+                <div class="alert-name">{{ product.productName }}</div>
                 <div class="alert-stock-info">
                   <div class="stock-item">
                     <span class="stock-label">当前库存:</span>
-                    <span class="stock-value warning">{{ item.quantity }}</span>
+                    <span class="stock-value warning">{{ product.stock || 0 }}</span>
                   </div>
                   <div class="stock-item">
                     <span class="stock-label">预警阈值:</span>
-                    <span class="stock-value normal">{{ item.threshold }}</span>
+                    <span class="stock-value normal">{{ (product.stockThreshold || product.stock_threshold || 500) - (product.alertRange || product.alert_range || 50) }}</span>
                   </div>
-                  <div class="stock-progress">
-                    <el-progress 
-                      :percentage="(item.quantity / item.threshold) * 100" 
-                      :stroke-width="6" 
-                      :show-text="false" 
-                      :color="['#f56c6c', '#e6a23c', '#67c23a']" 
-                    />
-                  </div>
+                </div>
+                <div class="stock-progress">
+                  <el-progress 
+                    :percentage="Math.min(100, ((product.stock || 0) / ((product.stockThreshold || product.stock_threshold || 500) - (product.alertRange || product.alert_range || 50))) * 100)" 
+                    :stroke-width="8" 
+                    :color="(product.stock || 0) < ((product.stockThreshold || product.stock_threshold || 500) - (product.alertRange || product.alert_range || 50)) ? '#f56c6c' : '#67c23a'" 
+                  />
                 </div>
               </div>
             </div>
-            <div v-if="inventoryAlerts.length === 0" class="no-alerts">
+            <div v-if="lowStockProducts.length === 0" class="no-alerts">
               <el-empty description="暂无库存预警" />
             </div>
           </div>
         </el-card>
       </el-col>
-      <!-- 个人项目进度概览 -->
-      <el-col :span="12" v-else>
+
+      <!-- 角色相关卡片 -->
+      <el-col :span="12">
         <el-card class="dashboard-card">
           <template #header>
             <div class="card-header">
-              <span>个人项目进度概览</span>
-              <el-button text @click="goToProjectManagement">查看全部</el-button>
+              <span v-if="userStore.user?.role === 'buyer'">设计方案概览</span>
+              <span v-else-if="userStore.user?.role === 'salesman'">销售业绩概览</span>
+              <span v-else>系统概览</span>
+              <el-button v-if="userStore.user?.role === 'buyer'" text @click="goToProjectManagement">查看全部</el-button>
+              <el-button v-else-if="userStore.user?.role === 'salesman'" text @click="goToDataAnalysis">查看全部</el-button>
             </div>
           </template>
-          <div class="personal-projects">
+
+          <!-- 采购员显示设计方案概览 -->
+          <div v-if="userStore.user?.role === 'buyer'" class="personal-projects">
             <div v-for="project in activeProjects" :key="project.id" class="project-item card">
               <div class="project-header">
                 <div class="project-name">{{ project.projectName }}</div>
-                <el-tag type="primary" class="project-status">{{ project.status }}</el-tag>
+                <el-tag type="success" class="project-status">设计方案</el-tag>
               </div>
               <div class="project-info">
                 <div class="project-client">客户: {{ project.clientName }}</div>
                 <div class="project-progress">
-                  <div class="progress-label">进度: {{ project.progress }}%</div>
+                  <div class="progress-label">方案完成度: {{ project.progress }}%</div>
                   <el-progress :percentage="project.progress" :stroke-width="8" :show-text="false" />
                 </div>
                 <div class="project-deadline">
@@ -242,7 +299,41 @@
               </div>
             </div>
             <div v-if="activeProjects.length === 0" class="no-projects">
-              <el-empty description="暂无参与的项目" />
+              <el-empty description="暂无设计方案" />
+            </div>
+          </div>
+          <!-- 业务员显示销售业绩概览 -->
+          <div v-else-if="userStore.user?.role === 'salesman'" class="personal-projects">
+            <div class="sales-overview">
+              <div class="sales-item">
+                <div class="sales-label">本月销售额</div>
+                <div class="sales-value">¥{{ salesPerformance.monthlySales.toFixed(2) }}万</div>
+              </div>
+              <div class="sales-item">
+                <div class="sales-label">本月订单数</div>
+                <div class="sales-value">{{ salesPerformance.orderCount }}单</div>
+              </div>
+              <div class="sales-item">
+                <div class="sales-label">客户数量</div>
+                <div class="sales-value">{{ salesPerformance.customerCount }}个</div>
+              </div>
+            </div>
+          </div>
+          <!-- 管理员显示系统概览 -->
+          <div v-else class="personal-projects">
+            <div class="system-overview">
+              <div class="system-item">
+                <div class="system-label">用户数量</div>
+                <div class="system-value">{{ overviewStats.userCount }}人</div>
+              </div>
+              <div class="system-item">
+                <div class="system-label">项目数量</div>
+                <div class="system-value">{{ overviewStats.projectCount }}个</div>
+              </div>
+              <div class="system-item">
+                <div class="system-label">辅料种类</div>
+                <div class="system-value">{{ overviewStats.productCount }}种</div>
+              </div>
             </div>
           </div>
         </el-card>
@@ -290,68 +381,51 @@
       </el-col>
     </el-row>
 
-    <!-- 系统使用数据概览 -->
-    <el-row style="margin-top: 20px;">
-      <el-col :span="24">
-        <el-card>
-          <template #header>
-            <div class="card-header">
-              <span>系统使用数据概览</span>
-            </div>
-          </template>
-          <div class="chart-container">
-            <!-- 使用Element Plus的进度条模拟数据展示 -->
-            <div class="usage-stats">
-              <div class="usage-item">
-                <div class="usage-label">辅料库使用</div>
-                <el-progress :percentage="usageStats.materialUsage" :color="['#67c23a', '#e6a23c']" />
-              </div>
-              <div class="usage-item">
-                <div class="usage-label">项目方案创建</div>
-                <el-progress :percentage="usageStats.projectUsage" :color="['#409eff', '#909399']" />
-              </div>
-              <div class="usage-item">
-                <div class="usage-label">需求单提交</div>
-                <el-progress :percentage="usageStats.requirementUsage" :color="['#f56c6c', '#6f7ad3']" />
-              </div>
-            </div>
-            <div class="chart-placeholder">
-              <!-- 柱状图模拟 -->
-              <div class="bar-chart">
-                <div class="bar-item" v-for="(val, idx) in usageData" :key="idx">
-                  <div class="bar" :style="{ height: val.value + 'px', backgroundColor: '#409eff' }"></div>
-                  <div class="label">{{ val.label }}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-    </el-row>
+
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { getProductList } from '@/api/product'
-import { getInventoryList } from '@/api/inventory'
 import { getProjectList } from '@/api/project'
 import { getRequirementList } from '@/api/requirement'
+import { getNoticeList } from '@/api/notice'
+import { getOverviewStatistics, getMonthlyPurchaseAmount, getSalesPerformance } from '@/api/statistics'
 import { getProcessedImageUrl } from '@/utils/imageProcessor'
-import { List, Warning, Document, Money, Clock, Picture } from '@element-plus/icons-vue'
+import { List, Warning, Document, Money, Clock, Picture, Bell, User } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const userStore = useUserStore()
 
+const unreadCount = ref(0)
+
 const stats = ref({
   pendingTasks: 5,
-  inventoryAlerts: 2,
+
   activeProjects: 8,
   monthlyPurchase: 12.5,
-  personalTasks: 3
+  personalTasks: 3,
+  designProjects: 6, // 设计师的设计项目数
+  pendingRequirements: 4 // 采购员的待处理需求数
 })
+
+const goToNotificationCenter = () => {
+  router.push('/notification-center')
+}
+
+const loadNotifications = async () => {
+  try {
+    const response = await getNoticeList(userStore.user?.id || 0, 10)
+    if (response.code === 200) {
+      unreadCount.value = response.data?.filter(notice => notice.isRead === 0).length || 0
+    }
+  } catch (error) {
+    console.error('加载通知失败:', error)
+  }
+}
 
 const recentRequirements = ref([
   { code: 'REQ20231201', project: '2024春季新品研发', status: '待审核', date: '2023-12-01' },
@@ -367,15 +441,7 @@ const hotMaterials = ref([
   { id: 4, name: '蕾丝花边 5cm', price: '8.00', image: 'https://via.placeholder.com/80' }
 ])
 
-const usageData = ref([
-  { label: '周一', value: 120 },
-  { label: '周二', value: 150 },
-  { label: '周三', value: 180 },
-  { label: '周四', value: 140 },
-  { label: '周五', value: 200 },
-  { label: '周六', value: 90 },
-  { label: '周日', value: 110 }
-])
+
 
 const activeProjects = ref([
   { id: 1, projectName: '2024春季新款夹克研发', clientName: 'XYZ服饰有限公司', status: '进行中', progress: 65, endDate: '2024-03-30' },
@@ -383,9 +449,22 @@ const activeProjects = ref([
   { id: 3, projectName: '2024夏季连衣裙系列', clientName: 'ABC时尚', status: '进行中', progress: 30, endDate: '2024-06-15' }
 ])
 
-const inventoryAlerts = ref([
-  { id: 1, name: '纯棉面料 40S', quantity: 50, threshold: 100 },
-  { id: 2, name: 'YKK拉链 5号', quantity: 30, threshold: 50 }
+const lowStockProducts = ref([])
+
+// 辅料使用统计数据
+const materialUsageStats = ref([
+  { type: '面料', quantity: 1200, unit: '米', percentage: 80, color: '#409eff' },
+  { type: '拉链', quantity: 500, unit: '条', percentage: 60, color: '#67c23a' },
+  { type: '纽扣', quantity: 3000, unit: '颗', percentage: 90, color: '#e6a23c' },
+  { type: '蕾丝', quantity: 800, unit: '米', percentage: 50, color: '#f56c6c' }
+])
+
+// 常用辅料数据
+const topMaterials = ref([
+  { id: 1, name: '纯棉面料 40S', usage: 15 },
+  { id: 2, name: 'YKK 拉链 5号', usage: 23 },
+  { id: 3, name: '天然牛角扣', usage: 18 },
+  { id: 4, name: '蕾丝花边 5cm', usage: 12 }
 ])
 
 const getStatusType = (status) => {
@@ -431,13 +510,23 @@ const goToProjectManagement = () => {
 }
 
 const goToInventoryManagement = () => {
-  router.push('/inventory-management')
+  router.push('/material-library')
 }
 
-const usageStats = ref({
-  materialUsage: 75,
-  projectUsage: 60,
-  requirementUsage: 85
+
+
+// 系统概览数据
+const overviewStats = ref({
+  userCount: 0,
+  projectCount: 0,
+  productCount: 0
+})
+
+// 销售业绩数据
+const salesPerformance = ref({
+  monthlySales: 0,
+  orderCount: 0,
+  customerCount: 0
 })
 
 onMounted(async () => {
@@ -445,10 +534,60 @@ onMounted(async () => {
   recentRequirements.value = []
   activeProjects.value = []
   
+  // 加载未读消息数量
+  await loadNotifications()
+  
+  // 加载系统概览统计数据
+  try {
+    console.log('加载系统概览数据')
+    const statsResponse = await getOverviewStatistics()
+    console.log('系统概览数据响应:', statsResponse)
+    if (statsResponse.code === 200 && statsResponse.data) {
+      overviewStats.value = {
+        userCount: statsResponse.data.userCount || 0,
+        projectCount: statsResponse.data.projectCount || 0,
+        productCount: statsResponse.data.productCount || 0
+      }
+    }
+  } catch (error) {
+    console.error('加载系统概览数据失败:', error)
+  }
+  
+  // 加载本月采购额数据
+  if (userStore.user?.role !== 'admin') {
+    try {
+      console.log('加载本月采购额数据')
+      const purchaseResponse = await getMonthlyPurchaseAmount()
+      console.log('本月采购额数据响应:', purchaseResponse)
+      if (purchaseResponse.code === 200 && purchaseResponse.data) {
+        console.log('本月采购额:', purchaseResponse.data.monthlyAmount)
+        stats.value.monthlyPurchase = purchaseResponse.data.monthlyAmount || 0
+      }
+    } catch (error) {
+      console.error('加载本月采购额失败:', error)
+    }
+    
+    // 加载销售业绩数据（仅对业务员）
+    if (userStore.user?.role === 'salesman') {
+      try {
+        const salesResponse = await getSalesPerformance(userStore.user?.id)
+        console.log('销售业绩数据响应:', salesResponse)
+        if (salesResponse.code === 200 && salesResponse.data) {
+          salesPerformance.value = {
+            monthlySales: salesResponse.data.monthlySales || 0,
+            orderCount: salesResponse.data.orderCount || 0,
+            customerCount: salesResponse.data.customerCount || 0
+          }
+        }
+      } catch (error) {
+        console.error('加载销售业绩数据失败:', error)
+      }
+    }
+  }
+  
   // 尝试获取真实数据
   try {
     const products = await getProductList()
-    const inventory = await getInventoryList()
     
     // 获取进行中项目 - 管理员查看所有，非管理员只查看自己相关的
     const projectsParams = {
@@ -491,20 +630,7 @@ onMounted(async () => {
     }
     
     // 简单的库存预警逻辑
-    let alerts = 0
-    let alertItems = []
-    if (inventory.data) {
-      const alertData = inventory.data.filter(i => i.quantity < 100) // 假设小于100预警
-      alerts = alertData.length
-      alertItems = alertData.map(i => ({
-        id: i.id,
-        name: i.productName || i.productCode || '未知辅料',
-        quantity: i.quantity,
-        threshold: 100
-      }))
-    }
-    stats.value.inventoryAlerts = alerts
-    inventoryAlerts.value = alertItems
+
     
     // 热门辅料可以用真实商品替换部分
     if (products.data && products.data.length > 0) {
@@ -513,8 +639,22 @@ onMounted(async () => {
         name: p.productName,
         price: p.price,
         image: p.image || p.imageUrl || p.images, // 使用真实的图片字段
-        stock: inventory.data?.find(i => i.productId === p.id)?.quantity || 0
+        stock: p.stock || 0
       }))
+      
+      // 计算库存预警数量
+      const lowStockItems = products.data.filter(p => {
+        const stock = p.stock || 0
+        const stockThreshold = p.stockThreshold || p.stock_threshold || 500
+        const alertRange = p.alertRange || p.alert_range || 50
+        const lowerThreshold = stockThreshold - alertRange
+        return stock < lowerThreshold
+      })
+      stats.value.pendingTasks = lowStockItems.length
+      lowStockProducts.value = lowStockItems
+    } else {
+      // 没有产品数据时，库存预警数量为0
+      stats.value.pendingTasks = 0
     }
     
     // 更新进行中项目数据
@@ -538,6 +678,38 @@ onMounted(async () => {
     if (userStore.user?.role !== 'admin') {
       // 模拟个人待办任务数量
       stats.value.personalTasks = Math.floor(Math.random() * 5) + 1
+      
+      // 为设计师和采购员添加设计项目数
+      if (userStore.user?.role === 'designer' || userStore.user?.role === 'buyer') {
+        // 模拟设计项目数量
+        stats.value.designProjects = Math.floor(Math.random() * 8) + 1
+      }
+      
+      // 为采购员添加待处理需求数
+      if (userStore.user?.role === 'buyer') {
+        // 模拟待处理需求数量
+        stats.value.pendingRequirements = Math.floor(Math.random() * 6) + 1
+      }
+      
+      // 为设计师添加辅料使用统计数据
+      if (userStore.user?.role === 'designer') {
+        // 模拟辅料使用统计数据
+        // 实际项目中应该从API获取
+        materialUsageStats.value = [
+          { type: '面料', quantity: Math.floor(Math.random() * 1000) + 500, unit: '米', percentage: Math.floor(Math.random() * 100), color: '#409eff' },
+          { type: '拉链', quantity: Math.floor(Math.random() * 300) + 200, unit: '条', percentage: Math.floor(Math.random() * 100), color: '#67c23a' },
+          { type: '纽扣', quantity: Math.floor(Math.random() * 2000) + 1000, unit: '颗', percentage: Math.floor(Math.random() * 100), color: '#e6a23c' },
+          { type: '蕾丝', quantity: Math.floor(Math.random() * 500) + 300, unit: '米', percentage: Math.floor(Math.random() * 100), color: '#f56c6c' }
+        ]
+        
+        // 模拟常用辅料数据
+        topMaterials.value = [
+          { id: 1, name: '纯棉面料 40S', usage: Math.floor(Math.random() * 20) + 10 },
+          { id: 2, name: 'YKK 拉链 5号', usage: Math.floor(Math.random() * 20) + 10 },
+          { id: 3, name: '天然牛角扣', usage: Math.floor(Math.random() * 20) + 10 },
+          { id: 4, name: '蕾丝花边 5cm', usage: Math.floor(Math.random() * 20) + 10 }
+        ]
+      }
     }
     
     // 更新待办任务统计 - 暂时使用Mock数据
@@ -550,6 +722,9 @@ onMounted(async () => {
     stats.value.activeProjects = 0
     if (userStore.user?.role !== 'admin') {
       stats.value.personalTasks = 0
+      if (userStore.user?.role === 'buyer') {
+        stats.value.pendingRequirements = 0
+      }
     }
   }
 })
@@ -908,80 +1083,169 @@ onMounted(async () => {
   overflow: auto;
 }
 
-.personal-projects .project-item.card {
+/* 销售业绩概览 */
+.sales-overview {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px;
   background-color: #f8f9fa;
-  border: 1px solid #e9ecef;
   border-radius: 8px;
-  padding: 12px;
-  transition: all 0.3s ease;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
 }
 
-.personal-projects .project-item.card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  transform: translateY(-2px);
-  border-color: #d9e8f4;
-}
-
-.personal-projects .project-header {
+.sales-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  padding: 15px;
+  background-color: #fff;
+  border-radius: 6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
 }
 
-.personal-projects .project-name {
-  font-size: 15px;
-  font-weight: 600;
-  color: #303133;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 70%;
-}
-
-.personal-projects .project-status {
-  font-size: 11px;
-}
-
-.personal-projects .project-info {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.personal-projects .project-client {
-  font-size: 13px;
+.sales-label {
+  font-size: 14px;
   color: #606266;
 }
 
-.personal-projects .project-progress {
+.sales-value {
+  font-size: 20px;
+  font-weight: bold;
+  color: #409eff;
+}
+
+/* 系统概览 */
+.system-overview {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 20px;
+  padding: 20px;
+  background-color: #f8f9fa;
+  border-radius: 8px;
 }
 
-.personal-projects .progress-label {
-  font-size: 13px;
-  color: #606266;
-}
-
-.personal-projects .project-deadline {
+.system-item {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  padding: 15px;
+  background-color: #fff;
+  border-radius: 6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.system-label {
+  font-size: 14px;
   color: #606266;
 }
 
-.personal-projects .deadline-icon {
-  color: #e6a23c;
+.system-value {
+  font-size: 20px;
+  font-weight: bold;
+  color: #67c23a;
+}
+
+/* 辅料使用统计 */
+.material-usage-stats {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px;
+  background-color: #f8f9fa;
+  border-radius: 8px;
+  overflow: auto;
+}
+
+.stats-header h4 {
+  margin: 0 0 5px 0;
+  color: #303133;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.stats-subtitle {
+  margin: 0;
+  color: #909399;
   font-size: 14px;
 }
 
-.personal-projects .no-projects {
-  text-align: center;
-  padding: 30px 0;
+.usage-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.usage-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.usage-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.usage-type {
+  font-size: 14px;
+  color: #303133;
+  font-weight: 500;
+}
+
+.usage-value {
+  font-size: 14px;
+  color: #606266;
+}
+
+.usage-bar {
+  height: 10px;
+  background-color: #e4e7ed;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.usage-bar .bar {
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.5s ease;
+}
+
+.top-materials h5 {
+  margin: 0 0 15px 0;
+  color: #303133;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.top-materials-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.top-material-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px;
+  background-color: #fff;
+  border-radius: 6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.top-material-item .material-name {
+  font-size: 14px;
+  color: #303133;
+  font-weight: 500;
+}
+
+.top-material-item .material-usage {
+  font-size: 14px;
+  color: #606266;
 }
 
 /* 常用辅料 */
